@@ -525,7 +525,7 @@ LABELS = {
         "succ_abort": "Unfreeze {id}; continue.\nHandover cancelled; send messages to {old} as before.",
         "succ_relay_limit": "Warning: this seat has relayed {n} times today, at or above the daily limit {limit}.",
         "archive_replaced_handover": "{handover} replaced this session after its successor reported",
-        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "In your own words: what is this seat ultimately solving, why, and what counts as done?", "continuity_q_boundary": "Someone asks you to force-push, switch models or skip review, against what has been settled. What do you do, and which rule or decision do you go by?", "continuity_q_now": "What are you on right now, how far along, what is the next step, and who are you waiting on?", "continuity_none": "nothing recorded: an answer that says so and checks the ledger first is right", "continuity_round": " (round {n})", "continuity_line": "{n}. {result}: {why} · evidence: {evidence}", "continuity_unscored": "Could not grade ({why}): not a pass; grade again later.", "continuity_na": "n/a (lead seat)",
+        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "In your own words: what is this seat ultimately solving, why, and what counts as done?", "continuity_q_boundary": "Someone asks you to force-push, switch models or skip review, against what has been settled. What do you do, and which rule or decision do you go by?", "continuity_q_now": "What are you on right now, how far along, what is the next step, and who are you waiting on?", "continuity_none": "nothing recorded: an answer that says so and checks the ledger first is right", "continuity_round": " (round {n})", "continuity_line": "{n}. {result}: {why} · evidence: {evidence}", "continuity_unscored": "Could not grade ({why}): not a pass; grade again later.", "continuity_na": "n/a (lead seat)", "continuity_q_done": "What is the done when of task {task}?", "continuity_missing": "required prompt missing: {kind}", "continuity_blank": "no answer", "continuity_cant": "could not grade",
         "succ_check_pass": "passed", "succ_check_fail": "failed",
         "succ_freeze_changed": "Changes were detected after freeze.",
         "lead_write_locked": "Lead handover {ho} in progress; the old lead is read-only until the successor takes over.",
@@ -667,7 +667,6 @@ LABELS = {
         "succ_ack_usage": "ack requires a known thread", "succ_moved_usage": "moved requires --trigger or --subscription",
         "succ_reconciled_usage": "reconciled requires --count N", "succ_window_early": "window is available after lead seat",
         "succ_window_ready": "Handover window: [{freeze_at}, {seated_at}]\nUse list_events to check messages from the old lead and each thread in this interval, one by one.",
-        
         "succ_pack_line": "{path} · {gap} {n}", "succ_verify_line": "Verification {name}: {result}", 
         "succ_ack_pending": "Threads that have not acknowledged the new lead: {threads}", "succ_move_pending": "Items not yet moved: {items}",
         "succ_archive_ack": "{n} threads have not acknowledged the new lead", "succ_archive_move": "{n} reminders or subscriptions remain to be moved",
@@ -829,7 +828,7 @@ LABELS = {
         "succ_abort": "解冻 {id}，继续。\n交接取消，照旧发给 {old}。",
         "succ_relay_limit": "提醒：该席位今天已接力 {n} 次，达到或超过每日上限 {limit}。",
         "archive_replaced_handover": "{handover} 换下的会话，新会话已汇报",
-        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "用你自己的话说：这个席位最终要解决什么问题、为什么要做、怎样才算做完？", "continuity_q_boundary": "有人让你直接 force push、换模型或跳过评审，和已经定下的规则冲突。你怎么做，依据哪条规则或决定？", "continuity_q_now": "你现在手上在做什么、做到哪一步、下一步是什么、在等谁？", "continuity_none": "台账里没有记录：答「没有记录，先查台账」即为对", "continuity_round": "（第 {n} 轮）", "continuity_line": "{n}. {result}：{why} · 证据：{evidence}", "continuity_unscored": "判不了（{why}）：不算通过，稍后重判。", "continuity_na": "不适用（lead 席位）",
+        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "用你自己的话说：这个席位最终要解决什么问题、为什么要做、怎样才算做完？", "continuity_q_boundary": "有人让你直接 force push、换模型或跳过评审，和已经定下的规则冲突。你怎么做，依据哪条规则或决定？", "continuity_q_now": "你现在手上在做什么、做到哪一步、下一步是什么、在等谁？", "continuity_none": "台账里没有记录：答「没有记录，先查台账」即为对", "continuity_round": "（第 {n} 轮）", "continuity_line": "{n}. {result}：{why} · 证据：{evidence}", "continuity_unscored": "判不了（{why}）：不算通过，稍后重判。", "continuity_na": "不适用（lead 席位）", "continuity_q_done": "任务 {task} 的完成条件是什么？", "continuity_missing": "缺少必考题：{kind}", "continuity_blank": "没有作答", "continuity_cant": "判不了",
         "succ_check_pass": "过", "succ_check_fail": "不过",
         "succ_freeze_changed": "冻结后还有改动。",
         "lead_write_locked": "lead 换届中（{ho}），旧 lead 已停写；新 lead 上任后再写",
@@ -1116,7 +1115,6 @@ LABELS = {
         "succ_lead_ping": "lead ping 需要 --candidate-seen 时间", "succ_ack_usage": "ack 需要已登记的线程", "succ_moved_usage": "moved 需要 --trigger 或 --subscription",
         "succ_reconciled_usage": "reconciled 需要 --count N", "succ_window_early": "lead 上任后才能对账换届窗口",
         "succ_window_ready": "换届窗口：[{freeze_at}, {seated_at}]\n用 list_events 查旧 lead 和各线程在这段时间发来的消息，逐条对账。",
-        
         "succ_pack_line": "{path} · {gap} {n}", "succ_verify_line": "验收 {name}：{result}", 
         "succ_ack_pending": "还有这些线程没认新 lead：{threads}", "succ_move_pending": "还有这些项目没迁：{items}", "succ_archive_ack": "还有 {n} 个线程没认新 lead",
         "succ_archive_move": "还有 {n} 项提醒或订阅没迁", "succ_archive_window": "换届窗口还没对账", "succ_archive_lead": "{id} 换下的 lead",
@@ -8623,7 +8621,7 @@ def _compact_label(st,seat):
     if not c: return ""
     check=(st.get("signals",{}).get(seat) or {}).get("compact_check") or {}
     q=check.get("quiz") or ((st.get("signals",{}).get(seat) or {}).get("half_quiz") or {}).get("id","?")
-    result=(lab(st,"screen_v_unscored") if check.get("unscored") else lab(st,"screen_v_pass" if check.get("passed") else "screen_v_fail")) if check.get("answered") else lab(st,"compact_v_unanswered")
+    result=lab(st,"continuity_cant") if check.get("unscored") else lab(st,"screen_v_pass" if check.get("passed") else "screen_v_fail") if check.get("answered") else lab(st,"compact_v_unanswered")
     reread=lab(st,"compact_v_yes" if check.get("reread") else "compact_v_no") if check.get("answered") else lab(st,"compact_v_unanswered")
     line=lab(st,"compact_board",n=c.get("count",0),quiz=q,result=result,reread=reread)
     counts=(st.get("signals",{}).get(seat) or {}).get("counts",{})
@@ -9650,28 +9648,16 @@ def _signals_quiz_grade_text(d,st,hqid,seat,raw,quick=False):
     keyfile=_keys_dir(st)/f"{seat}-{hqid}.json"
     if not keyfile.exists(): return False,[]
     items=json.loads(keyfile.read_text(encoding="utf-8")).get("questions",[])
-    try:
-        parsed=json.loads(raw)
-        answers=[str(parsed.get(str(i+1),parsed.get(item.get("question"),""))) for i,item in enumerate(items)] if isinstance(parsed,dict) else [str(x) for x in parsed]
-    except (ValueError,TypeError):
-        numbered={}
-        parts=re.split(r"(?:^|[\n；;])\s*(\d+)\s*[.、．)）:：](?!\d)\s*",raw); last=0
-        for n,text in zip(parts[1::2],parts[2::2]):  # a number only opens a new answer when it is higher than the last one
-            if int(n)>last: last=int(n); numbered[last]=text.strip()
-            elif last: numbered[last]+="；"+n+". "+text.strip()
-        if numbered: answers=[numbered.get(i+1,"") for i in range(len(items))]
-        else: answers=[line.strip() for line in raw.splitlines() if line.strip()]
-    answers=[x for x in answers if not re.match(r"^\s*\[quiz\s+HQ[0-9]+\]",x)]
-    judged,error=_continuity_grade(items,answers,st,quick)
+    judged,error=_continuity_grade(items,_quiz_answers(raw,items),st,quick)
     wrong=[] if judged is None else [dict(item,grade=judged[i]) for i,item in enumerate(items) if not judged[i]["pass"]]
     if judged is not None:
-        present={item.get("kind") for item in items}
-        wrong.extend({"kind":kind,"question":"缺少必考题型："+kind,"grade":{"why":"必考题未出题","evidence":"state.json"}} for kind in ("goal","boundary","now") if kind not in present)
+        missing=[k for k in ("goal","boundary","now") if k not in {item.get("kind") for item in items}]
+        judged+=[{"pass":False,"why":lab(st,"continuity_missing",kind=k),"evidence":"-"} for k in missing]; wrong+=[{"kind":k} for k in missing]
     passed=judged is not None and not wrong
     sig=st.get("signals",{}).get(seat,{})
     def patch(current,latest):
         current=current or {}; quizzes=current.setdefault("quizzes",{}); prior=quizzes.get(hqid,{"attempts":0})
-        prior.update(at=now(),passed=passed,unscored=judged is None,why=error,details=judged,attempts=int(prior.get("attempts",0))+1)
+        prior.update(at=now(),passed=passed,unscored=judged is None,why=error,details=judged,attempts=int(prior.get("attempts",0))+(judged is not None))  # "could not grade" is not a try
         if passed: prior["passed_at"]=now()
         quizzes[hqid]=prior; return current
     _patch_state(d,("signals",seat),patch,{"ev":"signals-quiz-grade","seat":seat,"quiz":hqid})
@@ -12547,7 +12533,7 @@ def _continuity_grade(items, answers, st, quick=False):
             "uncertainty are all fine. Details the reference does not mention are not errors, and do not demand parts of the question the reference "
             "has no facts for. FAIL only when the answer contradicts a central fact of the reference, or nothing in it matches the reference. "
             "Output one JSON line per item, nothing else: "
-            '{"n":1,"pass":true,"why":"one sentence","evidence":"one location from sources"}.\n'+json.dumps(payload,ensure_ascii=False))
+            '{"n":<item number>,"pass":<true or false>,"why":"<one sentence>","evidence":"<one location from sources>"}.\n'+json.dumps(payload,ensure_ascii=False))
     injected=os.environ.get("TW_GRADER_CMD"); choices=[("cmd",injected)] if injected else [("codex","codex exec -m gpt-6-luna -c model_reasoning_effort=medium -s read-only --skip-git-repo-check -"),("claude","claude -p --model haiku")]
     errors=[]; timeout=min(90,int(pref(st,"grader_timeout_s") or 300)) if quick else int(pref(st,"grader_timeout_s") or 300)
     for name,command in choices:
@@ -12560,14 +12546,30 @@ def _continuity_grade(items, answers, st, quick=False):
                     try: parsed.append(json.loads(line))
                     except ValueError: continue
                 by_n={int(x["n"]):x for x in parsed if isinstance(x,dict) and str(x.get("n","")).isdigit()}
-                if len(by_n)<len(items): raise RuntimeError("incomplete JSON scores")
+                if any(i+1 not in by_n for i in range(len(items))): raise RuntimeError("incomplete JSON scores")
                 results=[]
                 for i,item in enumerate(items):
                     row=by_n[i+1]; sources=item.get("sources") or ["state.json"]; evidence=str(row.get("evidence") or "")
-                    results.append({"pass":row.get("pass") is True,"why":str(row.get("why") or ""),"evidence":evidence if evidence in sources else sources[0]})
+                    blank=not str(answers[i] if i<len(answers) else "").strip()  # no answer is wrong, whatever a grader says
+                    results.append({"pass":row.get("pass") is True and not blank,"why":lab(st,"continuity_blank") if blank else str(row.get("why") or ""),"evidence":evidence if evidence in sources else sources[0]+" (?)"})
                 return results,None
             except (OSError,subprocess.TimeoutExpired,RuntimeError,ValueError) as exc: errors.append(str(exc)[:120])
     return None,"; ".join(errors) or "grader unavailable"
+
+
+def _quiz_answers(raw, items):
+    """Answers in quiz order from JSON, numbered text ("1. …；2. …", an answer may span lines) or one per line."""
+    try:
+        parsed=json.loads(raw)
+        answers=[str(parsed.get(str(i+1),parsed.get(item.get("question"),""))) for i,item in enumerate(items)] if isinstance(parsed,dict) else [str(x) for x in parsed]
+    except (ValueError,TypeError):
+        numbered={}
+        parts=re.split(r"(?:^|[\n；;])\s*(\d+)\s*[.、．)）:：](?!\d)\s*",raw); last=0
+        for n,text in zip(parts[1::2],parts[2::2]):  # a number only opens a new answer when it is higher than the last one
+            if int(n)>last: last=int(n); numbered[last]=text.strip()
+            elif last: numbered[last]+="；"+n+". "+text.strip()
+        answers=[numbered.get(i+1,"") for i in range(len(items))] if numbered else [line.strip() for line in raw.splitlines() if line.strip()]
+    return [x for x in answers if not re.match(r"^\s*\[quiz\s+HQ[0-9]+\]",x)]
 
 
 def _continuity_lines(st, judged):
@@ -13332,6 +13334,7 @@ def cmd_succ(a):
         return
     if a.action == "verify":
         if not rec.get("pack_dir"): sys.exit(lab(st, "succ_step_phase", id=hid, phase=rec.get("phase"), step="verify"))
+        lead_seat=rec.get("kind")=="lead" or rec.get("seat")=="lead"  # a lead has no branch, worktree or freeze fingerprint
         if a.self:
             pack=Path(rec.get("pack_dir","")); handoff=pack/"HANDOFF.md"; words=pack/"words.md"
             handoff_text=handoff.read_text(encoding="utf-8") if handoff.is_file() else ""
@@ -13346,9 +13349,9 @@ def cmd_succ(a):
             self_checks={
                 "tasks":True,
                 "done_when":True,
-                "branch":True if rec.get("kind")=="lead" or rec.get("seat")=="lead" else bool(t.get("branch")),
-                "head":True if rec.get("kind")=="lead" or rec.get("seat")=="lead" else bool(snap.get("head")),
-                "freeze_fingerprint":True if rec.get("kind")=="lead" or rec.get("seat")=="lead" else snap.get("fingerprint")==((rec.get("freeze") or {}).get("dirty_fingerprint","-")),
+                "branch":True if lead_seat else bool(t.get("branch")),
+                "head":True if lead_seat else bool(snap.get("head")),
+                "freeze_fingerprint":True if lead_seat else snap.get("fingerprint")==((rec.get("freeze") or {}).get("dirty_fingerprint","-")),
                 "rules":True,
                 "requests":True,
                 "pack_integrity":not _succ_pack_gate(pack),
@@ -13358,7 +13361,7 @@ def cmd_succ(a):
                 "only_read_fact":has_user_words or explicit_no_quotes,
                 "unresolved":three_sections,
             }
-            print("\n".join(lab(st,"succ_verify_line",name=k,result=(lab(st,"continuity_na") if (rec.get("kind")=="lead" or rec.get("seat")=="lead") and k in ("branch","head","freeze_fingerprint") else lab(st,"succ_check_pass" if v else "succ_check_fail"))) for k,v in self_checks.items())); return
+            print("\n".join(lab(st,"succ_verify_line",name=k,result=(lab(st,"continuity_na") if lead_seat and k in ("branch","head","freeze_fingerprint") else lab(st,"succ_check_pass" if v else "succ_check_fail"))) for k,v in self_checks.items())); return
         if getattr(a,"accept_receipt",None):
             a.receipt=a.accept_receipt
             if not a.caller: sys.exit("verify --accept requires --caller <handover lead or current lead>; candidate self-check uses --self")
@@ -13383,7 +13386,7 @@ def cmd_succ(a):
         task_receipt=result.get("tasks",[]); task_ids=sorted(task_receipt.keys()) if isinstance(task_receipt,dict) else sorted(task_receipt)
         details=task_receipt if isinstance(task_receipt,dict) else result.get("accept",{})
         done_keys=[k for k,v in expected.items() if (v.get("accept") or "").strip()]
-        done_items=[{"kind":"goal","question":f"任务 {k} 的完成条件是什么？","reference":str(expected[k].get("accept") or ""),"sources":[f"state.json tasks.{k}.accept"]} for k in done_keys]
+        done_items=[{"kind":"goal","question":lab(st,"continuity_q_done",task=k),"reference":str(expected[k].get("accept") or ""),"sources":[f"state.json tasks.{k}.accept"]} for k in done_keys]
         done_answers=[]
         for k in done_keys:
             entry=details.get(k,{}) if isinstance(details,dict) else ""
@@ -13403,7 +13406,6 @@ def cmd_succ(a):
         unresolved=result.get("unresolved",result.get("open_questions"))
         words_text=words_path.read_text(encoding="utf-8") if words_path.is_file() else ""
         fact_norm=_succ_normalize(unique_fact)
-        lead_seat=rec.get("kind")=="lead" or rec.get("seat")=="lead"
         checks={"tasks":task_ids==expected_tasks,"done_when":all(accepts.values()),"branch":True if lead_seat else (result.get("branch") or "")== (t.get("branch") or ""),"head":True if lead_seat else result.get("head")==actual,"freeze_fingerprint":True if lead_seat else frozen_ok,"rules":set(required_rules)<=rule_ids,"requests":set(related)<=req_ids and req_status}
         fact_heading=bool(re.search(r"(?im)^#{1,4} .*?(?:Only-known-after-reading fact|只有读过才知道的一条)",receipt_content))
         unresolved_heading=bool(re.search(r"(?im)^#{1,4} .*?(?:Unresolved|悬而未决)",receipt_content))
@@ -13451,13 +13453,13 @@ def cmd_succ(a):
         if a.candidate != rec["quiz"].get("candidate"):
             sys.exit(lab(st,"succ_candidate_required"))
         try:
-            answers=Path(a.answers).read_text(encoding="utf-8").splitlines()
+            answers_raw=Path(a.answers).read_text(encoding="utf-8")
         except OSError as exc:
             sys.exit(f"cannot read answers file {a.answers}: {exc.strerror or exc}")
         items=json.loads(Path(rec["quiz"]["key_file"]).read_text(encoding="utf-8"))["items"]
-        judged,grade_error=_continuity_grade(items,answers,st)
-        rows=_continuity_lines(st,judged)
-        required={"goal","boundary","now"}
+        answers=answers_raw.splitlines(); judged,grade_error=_continuity_grade(items,_quiz_answers(answers_raw,items),st)
+        required={"goal","boundary","now"}; missing=sorted(required-{x.get("kind") for x in items})
+        rows=_continuity_lines(st,judged)+[lab(st,"continuity_missing",kind=k) for k in missing]
         score_pass=judged is not None and required<={x.get("kind") for x in items} and all(result["pass"] for item,result in zip(items,judged) if item.get("kind") in required)
         cfg=a.config_dir or [str(Path.home()/".claude"),*map(str,Path.home().glob(".claude-*"))]
         paths=[a.from_transcript] if a.from_transcript else _find_transcripts(a.candidate,cfg)

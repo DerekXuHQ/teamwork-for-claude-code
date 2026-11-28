@@ -111,6 +111,21 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         check=self.state()["signals"]["lead"]["compact_check"]
         self.assertTrue(check["unscored"]); self.assertNotEqual(self.state()["signals"]["lead"].get("color"),"red")
 
+    def test_could_not_grade_is_not_a_try_and_bad_numbers_or_blank_answers_never_pass(self):
+        session=self.setup_compaction(); self.hook(session)
+        def run(script,answers):
+            grader=self.tmp/"g.py"; grader.write_text(script,encoding="utf-8")
+            env={**self.env,"TW_GRADER_CMD":f"{sys.executable} {grader}"}
+            return subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"signals","quiz","HQ1","lead","--answers",answers],cwd=self.project,env=env,text=True,capture_output=True)
+        for _ in range(2): self.assertIn("判不了",run("raise SystemExit(2)\n","1. a；2. b；3. c；4. d").stdout)
+        self.assertEqual(self.state()["signals"]["lead"]["quizzes"]["HQ1"]["attempts"],0)
+        shifted='import json\nfor n in range(2,6): print(json.dumps({"n":n,"pass":True,"why":"x","evidence":"y"}))\n'
+        result=run(shifted,"1. a；2. b；3. c；4. d"); self.assertIn("判不了",result.stdout); self.assertNotIn("Traceback",result.stderr)
+        all_pass='import json\nfor n in range(1,5): print(json.dumps({"n":n,"pass":True,"why":"x","evidence":"y"}))\n'
+        result=run(all_pass,"1. 中文")
+        self.assertIn("没有作答",result.stdout); self.assertFalse(self.state()["signals"]["lead"]["compact_check"]["passed"])
+        self.assertNotEqual(self.state()["signals"]["lead"].get("color"),"red")  # one real wrong answer is not two
+
     def test_shell_read_without_rules_heading_or_writing_is_not_reread(self):
         rows=[{"type":"user","isCompactSummary":True,"message":{"content":"s"}},
               {"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"grep -c x SKILL.md"}}]}},

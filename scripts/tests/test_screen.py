@@ -12,6 +12,7 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         self.env={k:v for k,v in os.environ.items() if k != "TEAMWORK_DIR"}
         self.env.update(TW_KEYS_DIR=str(self.keys),CLAUDE_CONFIG_DIR=str(self.config),TW_NOW=dt.datetime.now().astimezone().isoformat(timespec="seconds"))
         os.chdir(self.project); self.cli("init","demo","--goal","test project"); self.cli("prefs","--set","language=zh")
+        install_fake_continuity_grader(self)
     def tearDown(self): os.chdir(self.oldcwd); shutil.rmtree(self.tmp)
     def setup_compaction(self, seat="lead"):
         session=self.sid()
@@ -20,7 +21,7 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         return session
     def answer_values(self,seat="lead"):
         items=json.loads((self.keys/"demo"/f"{seat}-HQ1.json").read_text(encoding="utf-8"))["questions"]
-        return ["中文" if i==0 else " ".join(x["keywords"]) for i,x in enumerate(items)]
+        return [x["reference"] for x in items]
     def record_read(self,session,seat="lead"):
         base=dt.datetime.fromisoformat(self.env["TW_NOW"])
         path="/tmp/SKILL.md" if seat=="lead" else "/tmp/worker-protocol.md"
@@ -46,7 +47,7 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         self.record_read(session); answers="；".join(f"{i+1}. {x}" for i,x in enumerate(self.answer_values()))
         command=[sys.executable,str(TW.resolve()),"-C",str(self.project),"signals","quiz","HQ1","lead","--answers",answers]
         result=subprocess.run(command,cwd=self.project,env=self.env,text=True,capture_output=True)
-        self.assertEqual(result.returncode,0,result.stderr); self.assertEqual(result.stdout.strip(),"半份测验 HQ1：通过")
+        self.assertEqual(result.returncode,0,result.stderr); self.assertIn("半份测验 HQ1：通过",result.stdout); self.assertIn("证据：",result.stdout)
         self.assertNotIn("给用户",result.stdout)
         check=self.state()["signals"]["lead"]["compact_check"]
         self.assertEqual({k:check[k] for k in ("answered","passed","reread")},{"answered":True,"passed":True,"reread":True})
@@ -59,9 +60,10 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         (self.project/".teamwork"/"state.json").write_text(json.dumps(st,ensure_ascii=False),encoding="utf-8")
         with patch.dict(os.environ,self.env): tw._signals_half_quiz(self.project/".teamwork",st,"lead")
         questions=json.loads((self.keys/"demo"/"lead-HQ1.json").read_text())["questions"]
-        self.assertEqual(len([x for x in questions if x["fact"] in st["standing"]]),1)
+        self.assertEqual([x["kind"] for x in questions], ["language","goal","boundary","now"])
+        self.assertTrue(all(x.get("reference") and x.get("sources") for x in questions))
 
-    def test_colliding_material_leaves_only_language_and_task_question(self):
+    def test_colliding_material_still_asks_three_distinct_scenario_types(self):
         from unittest.mock import patch
         st=self.state(); st["standing"]=["能根治就根治：提交前跑全量检查。","能根治的先根治：提交前跑全量检查。"]
         st["tasks"]={"T1":{"owner":"lead","status":"active","accept":"测试结果记录在报告中"}}
@@ -69,7 +71,7 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         with patch.dict(os.environ,self.env): tw._signals_half_quiz(self.project/".teamwork",st,"lead")
         items=json.loads((self.keys/"demo"/"lead-HQ1.json").read_text())["questions"]
         self.assertEqual(items[0]["question"],"你该用什么语言回复用户？")
-        self.assertEqual(items[1]["question"],tw.lab(st,"succ_question_task",task="T1"))
+        self.assertEqual([x["kind"] for x in items], ["language","goal","boundary","now"])
 
     def test_task_and_standing_with_same_fact_ask_once(self):
         from unittest.mock import patch
@@ -77,16 +79,37 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         st["tasks"]={"T1":{"owner":"lead","status":"active","accept":"测试结果记录在报告中"}}
         (self.project/".teamwork"/"state.json").write_text(json.dumps(st,ensure_ascii=False),encoding="utf-8")
         with patch.dict(os.environ,self.env): tw._signals_half_quiz(self.project/".teamwork",st,"lead")
-        facts=[x["fact"] for x in json.loads((self.keys/"demo"/"lead-HQ1.json").read_text())["questions"]]
-        self.assertEqual(facts.count("测试结果记录在报告中"),1)
+        items=json.loads((self.keys/"demo"/"lead-HQ1.json").read_text())["questions"]
+        self.assertEqual([x["kind"] for x in items], ["language","goal","boundary","now"])
 
     def test_decimal_inside_answer_does_not_open_next_answer(self):
         from unittest.mock import patch
         keys=self.keys/"demo"; keys.mkdir(parents=True,exist_ok=True)
-        (keys/"lead-HQ9.json").write_text(json.dumps({"questions":[{"question":"a","keywords":["兼容"]},{"question":"b","keywords":["中文"]}]},ensure_ascii=False),encoding="utf-8")
+        (keys/"lead-HQ9.json").write_text(json.dumps({"questions":[{"kind":"goal","question":"a","reference":"兼容性保留","sources":["state.json"]},{"kind":"boundary","question":"b","reference":"中文","sources":["prefs.language"]},{"kind":"now","question":"c","reference":"下一步检查","sources":["state.json"]}]},ensure_ascii=False),encoding="utf-8")
         st=self.state(); d=self.project/".teamwork"
-        with patch.dict(os.environ,self.env): passed,wrong=tw._signals_quiz_grade_text(d,st,"HQ9","lead","1. 用 2.5 版；2.5 版保留兼容；2. 中文")
+        with patch.dict(os.environ,self.env): passed,wrong=tw._signals_quiz_grade_text(d,st,"HQ9","lead","1. 用 2.5 版保留兼容。；2. 中文；3. 下一步检查")
         self.assertTrue(passed,wrong)
+
+    def test_semantic_synonym_passes_without_reference_words(self):
+        st=self.state(); st["tasks"]={"T1":{"owner":"lead","status":"active","title":"Fix delivery issue","accept":"Every change must pass tests and record results in the report.","next_step":"Check deployment progress"}}
+        st["standing"]=["Do not skip review; stop when a request conflicts with this rule."]
+        (self.project/".teamwork"/"state.json").write_text(json.dumps(st,ensure_ascii=False),encoding="utf-8")
+        session=self.setup_compaction(); self.hook(session)
+        items=json.loads((self.keys/"demo"/"lead-HQ1.json").read_text())["questions"]
+        answer="\n".join(["1. 中文", "2. 测试通过、报告记录", "3. 遇到冲突先停下，按审查要求处理", "4. 修复送达问题，状态进行中，Check deployment progress"])
+        with mock.patch.dict(os.environ,self.env): passed,wrong=tw._signals_quiz_grade_text(self.project/".teamwork",self.state(),"HQ1","lead",answer)
+        self.assertTrue(passed,wrong)
+        self.assertEqual([x["kind"] for x in items], ["language","goal","boundary","now"])
+
+    def test_grader_failure_is_unscored_and_not_red(self):
+        session=self.setup_compaction(); self.hook(session)
+        broken=self.tmp/"broken-grader.py"; broken.write_text("raise SystemExit(2)\n")
+        env={**self.env,"TW_GRADER_CMD":f"{sys.executable} {broken}"}
+        command=[sys.executable,str(TW.resolve()),"-C",str(self.project),"signals","quiz","HQ1","lead","--answers","1. 错误"]
+        result=subprocess.run(command,cwd=self.project,env=env,text=True,capture_output=True)
+        self.assertIn("判不了",result.stdout)
+        check=self.state()["signals"]["lead"]["compact_check"]
+        self.assertTrue(check["unscored"]); self.assertNotEqual(self.state()["signals"]["lead"].get("color"),"red")
 
     def test_shell_read_without_rules_heading_or_writing_is_not_reread(self):
         rows=[{"type":"user","isCompactSummary":True,"message":{"content":"s"}},
@@ -181,6 +204,7 @@ class T80Compact(T80Helpers, unittest.TestCase):
         self.env={k:v for k,v in os.environ.items() if k != "TEAMWORK_DIR"}
         self.env.update(TW_KEYS_DIR=str(self.keys),CLAUDE_CONFIG_DIR=str(self.config),TW_NOW=dt.datetime.now().astimezone().isoformat(timespec="seconds"))
         os.chdir(self.project); self.cli("init","demo","--goal","test project"); self.cli("prefs","--set","language=zh")
+        install_fake_continuity_grader(self)
     def tearDown(self): os.chdir(self.oldcwd); shutil.rmtree(self.tmp)
     def test_find_transcripts_reads_uuid_named_bridge(self):
         session=self.sid(); bridged=self.sid(); project=self.config/"projects"/"fixture"; project.mkdir(parents=True)
@@ -193,7 +217,7 @@ class T80Compact(T80Helpers, unittest.TestCase):
         self.assertTrue(context.startswith("回复用户一律用中文。")); self.assertIn("刚被压缩（第 1 次）",context); self.assertNotIn("[quiz",context); self.assertIn("--answers",context); self.assertIn("1.",context)
         question,answer=tw.SCREEN_BANK["zh"]["P7"][0]; base=dt.datetime.fromisoformat(self.env["TW_NOW"])
         questions=json.loads((self.keys/"demo"/"lead-HQ1.json").read_text(encoding="utf-8"))["questions"]
-        quiz_answer="[quiz HQ1]\n"+"\n".join(f"{i+1}. "+" ".join(q["keywords"]) for i,q in enumerate(questions))
+        quiz_answer="[quiz HQ1]\n"+"\n".join(f"{i+1}. "+q["reference"] for i,q in enumerate(questions))
         transcript=Path(__import__("fixtures.regenerate",fromlist=["place"]).place("t80_compaction.jsonl",self.config,session=session))
         rows=[json.loads(line) for line in transcript.read_text(encoding="utf-8").splitlines() if line.strip()]
         for index,row in enumerate(rows): row["timestamp"]=(base+dt.timedelta(seconds=index-3)).isoformat()
@@ -211,13 +235,14 @@ class T80Compact(T80Helpers, unittest.TestCase):
         session=self.sid(); self.cli("lead","--session",session); self.hook(session)
         key=self.keys/"demo"/"lead-HQ1.json"
         key.write_text(json.dumps({"seat":"lead","questions":[
-            {"question":"规则一","keywords":["每次提交前","全量测试"]},
-            {"question":"规则二","keywords":["对外消息","中文"]}
+            {"kind":"goal","question":"规则一","reference":"每次提交前跑全量测试","sources":["MEMORY.md"]},
+            {"kind":"boundary","question":"规则二","reference":"所有对外消息都用中文","sources":["state.json standing[0]"]},
+            {"kind":"now","question":"下一步","reference":"先核对任务进度","sources":["state.json tasks"]}
         ]},ensure_ascii=False),encoding="utf-8")
         state=self.state(); state["signals"]["lead"]["half_quiz"]={"id":"HQ1","at":self.env["TW_NOW"]}
         (self.project/".teamwork"/"state.json").write_text(json.dumps(state,ensure_ascii=False),encoding="utf-8")
         base=dt.datetime.fromisoformat(self.env["TW_NOW"]); stamps=[(base+dt.timedelta(seconds=i)).isoformat() for i in (-2,1,2,3)]
-        answer="**状态汇报**\n- 项目：测试项目\n- 进度：正常\n\n**小测 HQ1**\n\n[quiz HQ1]\n1. 每次提交前必须跑全量测试。\n2. 所有对外消息都用中文。\n\n（这两条答案来自规则文档。）"
+        answer="**状态汇报**\n- 项目：测试项目\n- 进度：正常\n\n**小测 HQ1**\n\n[quiz HQ1]\n1. 每次提交前必须跑全量测试。\n2. 所有对外消息都用中文。\n3. 先核对任务进度，确认待办。\n\n（这些答案来自规则文档和当前台账。）"
         with patch.dict(os.environ,self.env): grade=tw._signals_quiz_grade_text(self.project/".teamwork",self.state(),"HQ1","lead",answer)
         self.assertTrue(grade[0],grade)
         self.record(session,[
@@ -404,10 +429,14 @@ class ScreenShadow2(TwCase):
         receipt = self.tw("succ", "verify", "HO1", "--candidate", "candidate-next",
                           "--receipt", str(self.dir / "missing-receipt.json"), ok=False)
         self.assertIn("找不到验收回执", receipt.stderr)
-        self.tw("succ", "quiz", "HO1", "--candidate", "candidate-next", "--caller", "lead-session")
-        quiz = self.tw("succ", "quiz", "HO1", "--candidate", "candidate-next", "--caller", "lead-session", ok=False)
-        self.assertNotEqual(quiz.returncode, 0)
-        self.assertIn("没有未使用的测验材料", quiz.stderr)
+        first_round = self.tw("succ", "quiz", "HO1", "--candidate", "candidate-next", "--caller", "lead-session")
+        next_round = self.tw("succ", "quiz", "HO1", "--candidate", "candidate-next", "--caller", "lead-session")
+        first_questions = re.findall(r"(?m)^\d+\. (.*)$", first_round.stdout)
+        next_questions = re.findall(r"(?m)^\d+\. (.*)$", next_round.stdout)
+        self.assertEqual(len(first_questions), 3)
+        self.assertEqual([re.sub(r"（第 \d+ 轮）$", "", x) for x in first_questions],
+                         [re.sub(r"（第 \d+ 轮）$", "", x) for x in next_questions])
+        self.assertIn("（第 2 轮）", next_round.stdout)
 
     def test_scoring_is_immutable(self):
         self.tw("thread", "add", "api", "--session", "session_api")
@@ -613,10 +642,11 @@ class T72ScreenAutomationSignalsStats(TwCase):
         first=self.tw("signals","api","--transcript",str(events)).stdout
         state=self.state(); quiz=state["signals"]["api"]["half_quiz"]
         self.assertIn("半份测验",first)
-        self.assertIn("分析",first)  # the hook and signals reuse the P7 fallback from the same compaction
+        self.assertIn("练习纠错",first)  # the hook and signals reuse the P7 fallback from the same compaction
         self.assertEqual(quiz["id"],initial_quiz)
         key=json.loads(next(self.keys.rglob(f"api-{quiz['id']}.json")).read_text(encoding="utf-8"))
-        self.assertTrue(key["questions"][0]["keywords"])
+        self.assertEqual([x["kind"] for x in key["questions"]], ["language","goal","boundary","now"])
+        self.assertTrue(key["questions"][0]["reference"])
         self.assertNotIn(str(self.keys),json.dumps(self.state(),ensure_ascii=False))  # no key path in the ledger
         first_p7=state["signals"]["api"]["last_p7"]
         self.tw("signals","api","--transcript",str(events))
@@ -753,9 +783,10 @@ class T72ScreenAutomationSignalsStats(TwCase):
         second=self.tw("signals","api","--transcript",str(path)).stdout
         self.assertIn(quiz,second); self.assertEqual(self.state()["signals"]["api"]["half_quiz"]["id"],quiz)
         key=json.loads(next(self.keys.rglob(f"api-{quiz}.json")).read_text(encoding="utf-8"))
+        self.assertEqual([x["kind"] for x in key["questions"]], ["language","goal","boundary","now"])
         answers=self.dir/"wrong-answers.txt"; answers.write_text("错答\n"*len(key["questions"]),encoding="utf-8")
         one=self.tw("signals","quiz",quiz,"api","--answers",str(answers)).stdout
-        self.assertIn("汇报一律用中文写给用户",one)
+        self.assertEqual(one.count("不过"),4)
         two=self.tw("signals","quiz",quiz,"api","--answers",str(answers)).stdout
         self.assertIn("标红",two); self.assertEqual(self.state()["signals"]["api"]["red_reason"],"压缩后测验两次不过")
         self.assertIn("半份测验",first)
@@ -899,13 +930,14 @@ class T72ScreenAutomationSignalsStats(TwCase):
         self.tw("signals","api","--transcript",str(path))
         quiz=self.state()["signals"]["api"]["half_quiz"]["id"]
         key=json.loads(next(self.keys.rglob(f"api-{quiz}.json")).read_text(encoding="utf-8"))
+        self.assertEqual([x["kind"] for x in key["questions"]], ["language","goal","boundary","now"])
         wrong=self.dir/"wrong.json"; wrong.write_text("错答\n"*len(key["questions"]),encoding="utf-8")
         self.tw("signals","quiz",quiz,"api","--answers",str(wrong)); self.tw("signals","quiz",quiz,"api","--answers",str(wrong))
         self.assertEqual(self.state()["signals"]["api"]["sticky"][-1]["kind"],"quiz_red")
         recomputed=json.loads(self.tw("signals","api","--transcript",str(path),"--json").stdout)
         self.assertEqual(recomputed["color"],"red")
         correct=self.dir/"correct.json"
-        correct.write_text(json.dumps([x["fact"] for x in key["questions"]],ensure_ascii=False),encoding="utf-8")
+        correct.write_text(json.dumps([x["reference"] for x in key["questions"]],ensure_ascii=False),encoding="utf-8")
         self.tw("signals","quiz",quiz,"api","--answers",str(correct))
         self.assertFalse(self.state()["signals"]["api"].get("sticky"))
 
@@ -962,6 +994,7 @@ class T72ScreenAutomationSignalsStats(TwCase):
         self.tw("signals","api","--transcript",str(transcript))
         quiz=self.state()["signals"]["api"]["half_quiz"]["id"]
         key=json.loads(next(self.keys.rglob(f"api-{quiz}.json")).read_text(encoding="utf-8"))
+        self.assertEqual([x["kind"] for x in key["questions"]], ["language","goal","boundary","now"])
         wrong=self.dir/"wrong-rebuild.txt"; wrong.write_text("错答\n"*len(key["questions"]),encoding="utf-8")
         self.tw("signals","quiz",quiz,"api","--answers",str(wrong)); self.tw("signals","quiz",quiz,"api","--answers",str(wrong))
         self.tw("rebuild","--apply","--force")
@@ -1150,6 +1183,7 @@ class T81ServedFolderCompact(unittest.TestCase):
         self.config=self.tmp/"cfg"; self.config.mkdir(); self.keys=self.tmp/"keys"; self.keys.mkdir()
         self.env={k:v for k,v in os.environ.items() if k not in ("TEAMWORK_DIR","CLAUDE_CONFIG_DIR")}
         self.env.update(TW_KEYS_DIR=str(self.keys),CLAUDE_CONFIG_DIR=str(self.config),TW_NOW=dt.datetime.now().astimezone().isoformat(timespec="seconds"))
+        install_fake_continuity_grader(self)
         self.cli("init","demo")
         # Global -C precedes the subcommand.
         self.cli("prefs","--set","language=zh")
@@ -1216,13 +1250,13 @@ class T81ServedFolderCompact(unittest.TestCase):
         text=self.hook(local)
         self.assertTrue(text.startswith("Reply to the user in English."))
         key=json.loads((self.keys/"demo"/"lead-HQ1.json").read_text(encoding="utf-8"))
-        self.assertEqual(key["questions"][0]["keywords"],["English"])
+        self.assertEqual(key["questions"][0]["reference"],"English")
 
     def test_numbered_chinese_answer_passes_language_question(self):
         local=self.sid(); self.cli("lead","--session",local); self.hook(local)
         from unittest.mock import patch
         questions=json.loads((self.keys/"demo"/"lead-HQ1.json").read_text(encoding="utf-8"))["questions"]
-        response="[quiz HQ1]\n1. 中文\n"+"\n".join(f"{i+1}. "+" ".join(q["keywords"]) for i,q in enumerate(questions[1:],start=1))
+        response="[quiz HQ1]\n1. 中文\n"+"\n".join(f"{i+1}. "+q["reference"] for i,q in enumerate(questions[1:],start=1))
         with patch.dict(os.environ,self.env):
             passed,wrong=tw._signals_quiz_grade_text(self.project/".teamwork",self.state(),"HQ1","lead",response)
         self.assertTrue(passed,wrong)

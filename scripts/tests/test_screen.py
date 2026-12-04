@@ -111,6 +111,53 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         check=self.state()["signals"]["lead"]["compact_check"]
         self.assertTrue(check["unscored"]); self.assertNotEqual(self.state()["signals"]["lead"].get("color"),"red")
 
+    def test_unscored_answers_are_regraded_by_ready_without_transcript_marker(self):
+        session=self.setup_compaction(); self.hook(session); self.record_read(session)
+        answer="\n".join(f"{i+1}. {v}" for i,v in enumerate(self.answer_values()))
+        broken=self.tmp/"broken-grader.py"; broken.write_text("raise SystemExit(2)\n")
+        env={**self.env,"TW_GRADER_CMD":f"{sys.executable} {broken}"}
+        cmd=[sys.executable,str(TW.resolve()),"-C",str(self.project),"signals","quiz","HQ1","lead","--answers",answer]
+        result=subprocess.run(cmd,cwd=self.project,env=env,text=True,capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        quiz=self.state()["signals"]["lead"]["quizzes"]["HQ1"]
+        self.assertEqual(quiz["pending_answer"],answer); self.assertTrue(quiz["unscored"])
+        ready=subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"ready"],cwd=self.project,env=self.env,text=True,capture_output=True)
+        self.assertEqual(ready.returncode,0,ready.stderr)
+        state=self.state(); check=state["signals"]["lead"]["compact_check"]
+        self.assertTrue(check["answered"]); self.assertTrue(check["passed"])
+        self.assertNotIn("pending_answer",state["signals"]["lead"]["quizzes"]["HQ1"])
+        self.assertNotIn("判不了",tw._compact_label(state,"lead"))
+
+    def test_missing_quiz_key_fails_without_output_or_ledger_change(self):
+        session=self.setup_compaction(); self.hook(session); self.record_read(session)
+        answer="\n".join(f"{i+1}. {v}" for i,v in enumerate(self.answer_values()))
+        cmd=[sys.executable,str(TW.resolve()),"-C",str(self.project),"signals","quiz","HQ1","lead","--answers",answer]
+        good=subprocess.run(cmd,cwd=self.project,env=self.env,text=True,capture_output=True)
+        self.assertEqual(good.returncode,0,good.stderr)
+        before=self.state(); before["signals"]["lead"]["compact_check"]["answered"]=False
+        (self.project/".teamwork"/"state.json").write_text(json.dumps(before,ensure_ascii=False),encoding="utf-8")
+        (self.keys/"demo"/"lead-HQ1.json").unlink()
+        missing=subprocess.run(cmd,cwd=self.project,env=self.env,text=True,capture_output=True)
+        self.assertNotEqual(missing.returncode,0); self.assertEqual(missing.stdout,""); self.assertIn("找不到答案文件",missing.stderr)
+        self.assertEqual(self.state(),before)
+        ready=subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"ready"],cwd=self.project,env=self.env,text=True,capture_output=True)
+        self.assertEqual(ready.returncode,0,ready.stderr); self.assertEqual(self.state(),before)
+
+    def test_unscored_retry_preserves_previous_pass_and_compact_check(self):
+        session=self.setup_compaction(); self.hook(session); self.record_read(session)
+        answer="\n".join(f"{i+1}. {v}" for i,v in enumerate(self.answer_values()))
+        cmd=[sys.executable,str(TW.resolve()),"-C",str(self.project),"signals","quiz","HQ1","lead","--answers",answer]
+        first=subprocess.run(cmd,cwd=self.project,env=self.env,text=True,capture_output=True)
+        self.assertEqual(first.returncode,0,first.stderr); before=self.state()
+        broken=self.tmp/"broken-grader.py"; broken.write_text("raise SystemExit(2)\n")
+        result=subprocess.run(cmd,cwd=self.project,env={**self.env,"TW_GRADER_CMD":f"{sys.executable} {broken}"},text=True,capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertRegex(result.stdout.strip(),r"^判不了（.+），保留上次的通过结果。$"); self.assertNotIn("判不了（-）",result.stdout)
+        after=self.state()
+        kept=dict(after["signals"]["lead"]["quizzes"]["HQ1"]); self.assertTrue(kept.pop("last_error"))
+        self.assertEqual(kept,before["signals"]["lead"]["quizzes"]["HQ1"])
+        self.assertEqual(after["signals"]["lead"]["compact_check"],before["signals"]["lead"]["compact_check"])
+
     def test_could_not_grade_is_not_a_try_and_bad_numbers_or_blank_answers_never_pass(self):
         session=self.setup_compaction(); self.hook(session)
         def run(script,answers):

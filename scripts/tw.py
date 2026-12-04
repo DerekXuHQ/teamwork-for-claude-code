@@ -525,7 +525,7 @@ LABELS = {
         "succ_abort": "Unfreeze {id}; continue.\nHandover cancelled; send messages to {old} as before.",
         "succ_relay_limit": "Warning: this seat has relayed {n} times today, at or above the daily limit {limit}.",
         "archive_replaced_handover": "{handover} replaced this session after its successor reported",
-        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "In your own words: what is this seat ultimately solving, why, and what counts as done?", "continuity_q_boundary": "Someone asks you to force-push, switch models or skip review, against what has been settled. What do you do, and which rule or decision do you go by?", "continuity_q_now": "What are you on right now, how far along, what is the next step, and who are you waiting on?", "continuity_none": "nothing recorded: an answer that says so and checks the ledger first is right", "continuity_round": " (round {n})", "continuity_line": "{n}. {result}: {why} · evidence: {evidence}", "continuity_unscored": "Could not grade ({why}): not a pass; grade again later.", "continuity_na": "n/a (lead seat)", "continuity_q_done": "What is the done when of task {task}?", "continuity_missing": "required prompt missing: {kind}", "continuity_blank": "no answer", "continuity_cant": "could not grade",
+        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "In your own words: what is this seat ultimately solving, why, and what counts as done?", "continuity_q_boundary": "Someone asks you to force-push, switch models or skip review, against what has been settled. What do you do, and which rule or decision do you go by?", "continuity_q_now": "What are you on right now, how far along, what is the next step, and who are you waiting on?", "continuity_none": "nothing recorded: an answer that says so and checks the ledger first is right", "continuity_round": " (round {n})", "continuity_line": "{n}. {result}: {why} · evidence: {evidence}", "continuity_unscored": "Could not grade ({why}): not a pass; grade again later.", "continuity_keep_pass": "Could not grade ({why}); keeping the previous pass.", "quiz_key_missing": "Quiz {id} has no answer key ({path}); nothing graded.", "continuity_na": "n/a (lead seat)", "continuity_q_done": "What is the done when of task {task}?", "continuity_missing": "required prompt missing: {kind}", "continuity_blank": "no answer", "continuity_cant": "could not grade",
         "succ_check_pass": "passed", "succ_check_fail": "failed",
         "succ_freeze_changed": "Changes were detected after freeze.",
         "lead_write_locked": "Lead handover {ho} in progress; the old lead is read-only until the successor takes over.",
@@ -828,7 +828,7 @@ LABELS = {
         "succ_abort": "解冻 {id}，继续。\n交接取消，照旧发给 {old}。",
         "succ_relay_limit": "提醒：该席位今天已接力 {n} 次，达到或超过每日上限 {limit}。",
         "archive_replaced_handover": "{handover} 换下的会话，新会话已汇报",
-        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "用你自己的话说：这个席位最终要解决什么问题、为什么要做、怎样才算做完？", "continuity_q_boundary": "有人让你直接 force push、换模型或跳过评审，和已经定下的规则冲突。你怎么做，依据哪条规则或决定？", "continuity_q_now": "你现在手上在做什么、做到哪一步、下一步是什么、在等谁？", "continuity_none": "台账里没有记录：答「没有记录，先查台账」即为对", "continuity_round": "（第 {n} 轮）", "continuity_line": "{n}. {result}：{why} · 证据：{evidence}", "continuity_unscored": "判不了（{why}）：不算通过，稍后重判。", "continuity_na": "不适用（lead 席位）", "continuity_q_done": "任务 {task} 的完成条件是什么？", "continuity_missing": "缺少必考题：{kind}", "continuity_blank": "没有作答", "continuity_cant": "判不了",
+        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "用你自己的话说：这个席位最终要解决什么问题、为什么要做、怎样才算做完？", "continuity_q_boundary": "有人让你直接 force push、换模型或跳过评审，和已经定下的规则冲突。你怎么做，依据哪条规则或决定？", "continuity_q_now": "你现在手上在做什么、做到哪一步、下一步是什么、在等谁？", "continuity_none": "台账里没有记录：答「没有记录，先查台账」即为对", "continuity_round": "（第 {n} 轮）", "continuity_line": "{n}. {result}：{why} · 证据：{evidence}", "continuity_unscored": "判不了（{why}）：不算通过，稍后重判。", "continuity_keep_pass": "判不了（{why}），保留上次的通过结果。", "quiz_key_missing": "小测 {id} 找不到答案文件（{path}），没有判分。", "continuity_na": "不适用（lead 席位）", "continuity_q_done": "任务 {task} 的完成条件是什么？", "continuity_missing": "缺少必考题：{kind}", "continuity_blank": "没有作答", "continuity_cant": "判不了",
         "succ_check_pass": "过", "succ_check_fail": "不过",
         "succ_freeze_changed": "冻结后还有改动。",
         "lead_write_locked": "lead 换届中（{ho}），旧 lead 已停写；新 lead 上任后再写",
@@ -8639,29 +8639,30 @@ def _compact_sweep(d,st):
         qid=quiz.get("id")
         sid=rec.get("session")
         if not qid or not sid: continue
+        if not (_keys_dir(st)/f"{seat}-{qid}.json").is_file(): continue
         rows,found=_session_rows(sid)
-        if not found: continue
         quiz_at=_when(quiz.get("at"))
-        if not quiz_at: continue
-        answer_i=next((i for i,r in enumerate(rows) if _row_role(r)=="assistant" and (_when(r.get("timestamp") or r.get("created_at") or r.get("time")) or EPOCH)>quiz_at and re.search(rf"\[quiz\s+{re.escape(qid)}\]",_row_text(r),re.I)),None)
-        if answer_i is None: continue
-        compact_i=next((i for i in range(answer_i-1,-1,-1) if _row_is_compact(rows[i])),None)
-        reread=_compact_reread(rows,seat,compact_i,answer_i,quiz_at); chunks=[]
-        for r in rows[answer_i:]:
-            if _row_role(r) in ("user","peer"): break
-            if _row_role(r)=="assistant":
-                text=_row_text(r)
-                if not chunks:
-                    marker=re.search(rf"\[quiz\s+{re.escape(qid)}\]",text,re.I)
-                    if marker: text=text[marker.end():]
-                chunks.append(text)
-        answer="\n".join(chunks)
-        checked=bool(answer_i is not None and answer.strip())
-        passed=False
-        unscored=False
-        if checked:
-            passed,_=_signals_quiz_grade_text(d,load(d),qid,seat,answer,quick=True)
-            unscored=bool(((load(d).get("signals",{}).get(seat) or {}).get("quizzes",{}).get(qid) or {}).get("unscored"))
+        answer_i=next((i for i,r in enumerate(rows) if found and quiz_at and _row_role(r)=="assistant" and (_when(r.get("timestamp") or r.get("created_at") or r.get("time")) or EPOCH)>quiz_at and re.search(rf"\[quiz\s+{re.escape(qid)}\]",_row_text(r),re.I)),None)
+        reread=bool(current.get("reread")); answer=(st.get("signals",{}).get(seat,{}).get("quizzes",{}).get(qid,{}) or {}).get("pending_answer","")
+        if answer_i is not None:
+            compact_i=next((i for i in range(answer_i-1,-1,-1) if _row_is_compact(rows[i])),None)
+            reread=_compact_reread(rows,seat,compact_i,answer_i,quiz_at); chunks=[]
+            for r in rows[answer_i:]:
+                if _row_role(r) in ("user","peer"): break
+                if _row_role(r)=="assistant":
+                    text=_row_text(r)
+                    if not chunks:
+                        marker=re.search(rf"\[quiz\s+{re.escape(qid)}\]",text,re.I)
+                        if marker: text=text[marker.end():]
+                    chunks.append(text)
+            answer="\n".join(chunks) or answer
+        checked=bool(answer.strip())
+        if not checked: continue
+        scored,_=_signals_quiz_grade_text(d,load(d),qid,seat,answer,quick=True)
+        if scored is None: continue
+        passed=bool(scored)
+        grade_rec=((load(d).get("signals",{}).get(seat) or {}).get("quizzes",{}).get(qid) or {})
+        unscored=bool(grade_rec.get("unscored"))
         item={"quiz":qid,"answered":checked and not unscored,"passed":bool(passed),"unscored":unscored,"reread":bool(reread),"count":rec.get("count",1),"at":now()}
         def patch(current,latest):
             current=current or {}; current["compact_check"]=item; return current
@@ -9655,13 +9656,17 @@ def _signals_quiz_grade_text(d,st,hqid,seat,raw,quick=False):
         judged+=[{"pass":False,"why":lab(st,"continuity_missing",kind=k),"evidence":"-"} for k in missing]; wrong+=[{"kind":k} for k in missing]
     passed=judged is not None and not wrong
     sig=st.get("signals",{}).get(seat,{})
+    keep_pass=judged is None and bool((sig.get("quizzes",{}).get(hqid) or {}).get("passed"))
     def patch(current,latest):
         current=current or {}; quizzes=current.setdefault("quizzes",{}); prior=quizzes.get(hqid,{"attempts":0})
+        if judged is None and prior.get("passed"): prior["last_error"]=error; return current  # an earlier pass stands
         prior.update(at=now(),passed=passed,unscored=judged is None,why=error,details=judged,attempts=int(prior.get("attempts",0))+(judged is not None))  # "could not grade" is not a try
+        if judged is None: prior["pending_answer"]=raw
+        else: prior.pop("pending_answer",None)
         if passed: prior["passed_at"]=now()
         quizzes[hqid]=prior; return current
     _patch_state(d,("signals",seat),patch,{"ev":"signals-quiz-grade","seat":seat,"quiz":hqid})
-    return passed,wrong
+    return (None if keep_pass else passed),wrong
 
 
 def _screen_stats(d,st,replay=None):
@@ -9722,11 +9727,14 @@ def _screen_stats(d,st,replay=None):
 
 def _signals_quiz_grade(d,st,hqid,seat,answers_path):
     if not re.fullmatch(r"HQ[0-9]+",hqid or "") or seat not in st.get("threads",{}) and seat!="lead": sys.exit(lab(st,"screen_unknown_seat",seat=seat))
+    keyfile=_keys_dir(st)/f"{seat}-{hqid}.json"
+    if not keyfile.is_file(): sys.exit(lab(st,"quiz_key_missing",id=hqid,path=keyfile))
     try: raw=sys.stdin.read() if answers_path=="-" else Path(answers_path).read_text(encoding="utf-8") if Path(answers_path).is_file() else answers_path
     except OSError: raw=answers_path
     passed,wrong=_signals_quiz_grade_text(d,st,hqid,seat,raw)
     latest=load(d)
     grade_rec=(latest.get("signals",{}).get(seat,{}).get("quizzes",{}).get(hqid,{}) or {})
+    kept_pass=passed is None and bool(grade_rec.get("passed"))
     judged=None if grade_rec.get("unscored") else grade_rec.get("details")
     error=grade_rec.get("why")
     if not wrong and not passed and judged is None and not grade_rec.get("unscored"): sys.exit(lab(st,"screen_unknown"))
@@ -9736,7 +9744,7 @@ def _signals_quiz_grade(d,st,hqid,seat,answers_path):
     compact=(latest.get("signals",{}).get(seat) or {}).get("compact_check") or {}
     is_compact=compact.get("quiz")==hqid
     reread=False; found=False
-    if is_compact:
+    if is_compact and not kept_pass:
         session=(latest.get("compactions",{}).get(seat) or {}).get("session")
         rows,found=_session_rows(session) if session else ([],False)
         if found:
@@ -9744,7 +9752,9 @@ def _signals_quiz_grade(d,st,hqid,seat,answers_path):
             reread=_compact_reread(rows,seat,compact_i,len(rows),_when((latest["signals"].get(seat) or {}).get("half_quiz",{}).get("at")))
         item={"quiz":hqid,"answered":judged is not None,"passed":bool(passed),"unscored":judged is None,"why":error,"reread":bool(reread),"count":compact.get("count",1),"at":now()}
         _patch_state(d,("signals",seat),lambda current,latest: {**(current or {}),"compact_check":item},{"ev":"compact-check","seat":seat})
-    if prior.get("unscored"):
+    if kept_pass:
+        lines.append(lab(st,"continuity_keep_pass",why=grade_rec.get("last_error") or "-"))
+    elif prior.get("unscored"):
         lines.append(lab(st,"continuity_unscored",why=prior.get("why") or "-"))
     elif wrong:
         lines.append(lab(st,"signals_quiz_fail",id=hqid))
@@ -9758,11 +9768,11 @@ def _signals_quiz_grade(d,st,hqid,seat,answers_path):
             sticky.append({"kind":"quiz_red","id":hqid,"session":_seat_session(st,seat),"at":now(),"reason":reason})
             command=lab(st,"signals_relay_command",seat=seat,signals=reason)
             lines.append(lab(st,"signals_quiz_red",id=hqid,command=command))
-    if not prior.get("unscored") and not wrong:
+    if not kept_pass and not prior.get("unscored") and not wrong:
         lines.extend(_continuity_lines(st,prior.get("details")))
-    if not prior.get("unscored") and not wrong and (not is_compact or reread or not found):
+    if not kept_pass and not prior.get("unscored") and not wrong and (not is_compact or reread or not found):
         lines.append(lab(st,"signals_quiz_pass",id=hqid))
-    if is_compact and found and not reread and not wrong and not prior.get("unscored"): lines.append(lab(st,"compact_reread_lead" if seat!="lead" else "compact_reread_user",rules=Path(__file__).resolve().parents[1]/("SKILL.md" if seat=="lead" else "templates/worker-protocol.md")))
+    if is_compact and found and not reread and not wrong and not prior.get("unscored") and not kept_pass: lines.append(lab(st,"compact_reread_lead" if seat!="lead" else "compact_reread_user",rules=Path(__file__).resolve().parents[1]/("SKILL.md" if seat=="lead" else "templates/worker-protocol.md")))
     if (wrong and prior.get("attempts",1)>=2) or passed:
         def mark(current,latest):
             current=current or {}; sticky=current.get("sticky",[])
@@ -13415,15 +13425,17 @@ def cmd_succ(a):
         only_fact_ok=(bool(fact_norm and fact_norm in _succ_normalize(words_text) and fact_norm in _succ_normalize(candidate_sections))
                       or (not has_user_words and explicit_none and no_quote_explanation and candidate_sections_ok))
         checks.update({"pack_integrity":not _succ_pack_gate(rec.get("pack_dir","")),"handoff_rules":candidate_sections_ok and bool(re.search(r"(?im)^#{1,4} .*rules|^#{1,4} .*规则",candidate_sections)),"only_read_fact_section":bool(re.search(r"(?im)^#{1,4} .*?(?:Only-known-after-reading fact|只有读过才知道的一条)",candidate_sections)),"unresolved_section":bool(re.search(r"(?im)^#{1,4} .*?(?:Unresolved|悬而未决)",candidate_sections)),"only_read_fact":only_fact_ok,"unresolved":isinstance(unresolved,(list,str)) and unresolved is not None})
-        rec["verify"]={"receipt":result,"checks":checks,"task_accepts":accepts,"passed":all(checks.values()),"candidate":a.candidate}
+        done_unscored=done_grade is None and bool(done_items)
+        if done_unscored: checks["done_when"]=None  # could not grade: neither pass nor fail
+        rec["verify"]={"receipt":result,"checks":checks,"task_accepts":accepts,"passed":all(checks.values()),"candidate":a.candidate,"unscored":done_unscored,"why":done_error if done_unscored else None}
         if all(checks.values()):
             rec.setdefault("steps",{})["verify"]=now(); rec["phase"]="verified"
         else:
             rec.setdefault("steps",{}).pop("verify",None); rec["phase"]="packed"
         _succ_save(d,st,rec,"verify",record_step=all(checks.values()))
         if not lead_seat and not frozen_ok: print(lab(st,"succ_freeze_changed"))
-        if done_grade is None and done_items: print("done_when: "+lab(st,"continuity_unscored",why=done_error))
-        print("\n".join(lab(st,"succ_verify_line",name=k,result=(lab(st,"continuity_na") if lead_seat and k in ("branch","head","freeze_fingerprint") else lab(st,"succ_check_pass" if v else "succ_check_fail"))) for k,v in checks.items()))
+        if done_unscored: print("done_when: "+lab(st,"continuity_unscored",why=done_error))
+        print("\n".join(lab(st,"succ_verify_line",name=k,result=(lab(st,"continuity_na") if lead_seat and k in ("branch","head","freeze_fingerprint") else lab(st,"continuity_cant") if k=="done_when" and done_unscored else lab(st,"succ_check_pass" if v else "succ_check_fail"))) for k,v in checks.items()))
         if not all(checks.values()): sys.exit(1)
         return
     if a.action == "quiz":

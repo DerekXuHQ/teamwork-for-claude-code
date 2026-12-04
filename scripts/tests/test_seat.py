@@ -1796,6 +1796,29 @@ class T71GuardAndSuccession(TwCase):
         self.assertEqual(self.state()["handovers"]["HO1"]["phase"],"quiz")
         self.assertEqual(json.loads(self.tw("succ","status","HO1","--json").stdout)[0]["next"],"grade")
 
+    def test_verify_with_unavailable_done_when_grader_records_unscored_and_can_retry(self):
+        self.tw("prefs","--set","language=zh")
+        self.tw("thread","add","demo","--session","old-seat")
+        self.tw("task","add","T1","--owner","demo","--title","fixture task","--accept","Tests pass and reports record results")
+        self.fixture_old_session_start(); self.tw("succ","start","demo","--reason","fixture replacement")
+        self.tw("succ","candidate","HO1","candidate-seat"); self.tw("succ","freeze","HO1","--stopped","old-seat stopped")
+        sample=self.place_fixture("t71_old_thread.jsonl","session_fixture-lead")
+        self.synthetic_bridge(self.state()["handovers"]["HO1"]["old_session"],sample)
+        self.tw("succ","pack","HO1","--from-transcript",str(sample))
+        good=self.dir/"good-retry.json"
+        good.write_text(json.dumps({"tasks":["T1"],"accept":{"T1":"测试通过，报告记录结果"},"branch":self.state()["threads"]["demo"]["branch"],"head":"-","rules":[],"requests":[],
+            "only_read_fact":"none — no user-authored statements were recorded","unresolved":[],"sections":"## Rules\nnone\n## Only-known-after-reading fact\nnone; no user-authored statements\n## Unresolved\nnone"}),encoding="utf-8")
+        broken=self.dir/"broken-grader.py"; broken.write_text("raise SystemExit(2)\n",encoding="utf-8")
+        grader=self.env["TW_GRADER_CMD"]; self.env["TW_GRADER_CMD"]=f"{sys.executable} {broken}"
+        failed=self.tw("succ","verify","HO1","--accept",str(good),"--caller","session_fixture-lead",ok=False)
+        self.assertNotEqual(failed.returncode,0); self.assertIn("done_when: 判不了",failed.stdout); self.assertNotIn("done_when: 不过",failed.stdout)
+        verify=self.state()["handovers"]["HO1"]["verify"]
+        self.assertTrue(verify["unscored"]); self.assertTrue(verify["why"]); self.assertIsNone(verify["checks"]["done_when"])
+        self.env["TW_GRADER_CMD"]=grader
+        passed=self.tw("succ","verify","HO1","--accept",str(good),"--caller","session_fixture-lead")
+        self.assertIn("验收 done_when：过",passed.stdout)
+        self.assertFalse(self.state()["handovers"]["HO1"]["verify"]["unscored"])
+
     def test_verify_self_lists_items_and_todo_pack_is_rejected(self):
         self.tw("thread","add","demo","--session","old-seat")
         self.fixture_old_session_start()

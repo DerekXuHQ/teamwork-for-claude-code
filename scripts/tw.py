@@ -8666,7 +8666,9 @@ def _compact_sweep(d,st):
         unscored=not passed and bool(grade_rec.get("unscored"))
         item={"quiz":qid,"answered":checked and not unscored,"passed":bool(passed),"unscored":unscored,"reread":bool(reread),"count":rec.get("count",1),"at":now()}
         def patch(current,latest):
-            current=current or {}; current["compact_check"]=item; return current
+            current=current or {}
+            if (current.get("half_quiz") or {}).get("id")!=qid or ((latest.get("compactions") or {}).get(seat) or {}).get("count",1)!=rec.get("count",1): return current  # a newer compaction owns the board now
+            current["compact_check"]=item; return current
         _patch_state(d,("signals",seat),patch,{"ev":"compact-check","seat":seat})
         results.append({"seat":seat,**item})
     return results
@@ -9659,7 +9661,7 @@ def _signals_quiz_grade_text(d,st,hqid,seat,raw,quick=False,expect_pending=None)
     passed=judged is not None and not wrong
     kept=[]
     def patch(current,latest):
-        current=current or {}; quizzes=current.setdefault("quizzes",{}); prior=quizzes.get(hqid,{"attempts":0})
+        current=current or {}; quizzes=current.setdefault("quizzes",{}); prior=quizzes.get(hqid,{"attempts":0}); kept.clear()
         if expect_pending is not None and (prior.get("passed") or prior.get("pending_answer","")!=expect_pending): kept.append(1); return current  # stale background result
         if judged is None and prior.get("passed"): prior["last_error"]=error; kept.append(1); return current  # an earlier pass stands
         prior.update(at=now(),passed=passed,unscored=judged is None,why=error,details=judged,attempts=int(prior.get("attempts",0))+(judged is not None))  # "could not grade" is not a try

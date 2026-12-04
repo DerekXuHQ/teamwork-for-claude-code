@@ -150,6 +150,17 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         self.assertTrue(sig["quizzes"]["HQ1"]["passed"]); self.assertEqual(sig["quizzes"]["HQ1"]["attempts"],2)
         self.assertNotEqual(sig.get("color"),"red"); self.assertTrue(sig["compact_check"]["passed"])
 
+    def test_stale_sweep_never_writes_an_old_quiz_onto_a_newer_compaction(self):
+        session=self.setup_compaction(); self.hook(session); self.record_read(session)
+        wrong="1. 故意错误；2. 故意错误；3. 故意错误；4. 故意错误"
+        self.run_quiz(wrong,broken=True); stale=self.state()
+        good="\n".join(f"{i+1}. {v}" for i,v in enumerate(self.answer_values()))
+        self.run_quiz(good)
+        st=self.state(); st["compactions"]["lead"]["count"]=2; st["signals"]["lead"]["half_quiz"]["id"]="HQ2"; st["signals"]["lead"]["compact_check"]={"quiz":"HQ2","answered":False}
+        (self.project/".teamwork"/"state.json").write_text(json.dumps(st,ensure_ascii=False),encoding="utf-8")  # the seat compacted again meanwhile
+        with mock.patch.dict(os.environ,self.env): tw._compact_sweep(self.project/".teamwork",stale)
+        self.assertEqual(self.state()["signals"]["lead"]["compact_check"],{"quiz":"HQ2","answered":False})
+
     def test_stored_answer_is_regraded_by_ready_with_no_transcript_at_all(self):
         session=self.setup_compaction(); self.hook(session)  # no record: the seat's transcript is not on this machine
         good="\n".join(f"{i+1}. {v}" for i,v in enumerate(self.answer_values()))

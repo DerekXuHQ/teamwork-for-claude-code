@@ -121,9 +121,7 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         self.assertEqual(result.returncode,0,result.stderr)
         quiz=self.state()["signals"]["lead"]["quizzes"]["HQ1"]
         self.assertEqual(quiz["pending_answer"],answer); self.assertTrue(quiz["unscored"])
-        ready=subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"ready"],cwd=self.project,env=self.env,text=True,capture_output=True)
-        self.assertEqual(ready.returncode,0,ready.stderr)
-        state=self.state(); check=state["signals"]["lead"]["compact_check"]
+        state=self.run_ready(); check=state["signals"]["lead"]["compact_check"]
         self.assertTrue(check["answered"]); self.assertTrue(check["passed"])
         self.assertNotIn("pending_answer",state["signals"]["lead"]["quizzes"]["HQ1"])
         self.assertNotIn("判不了",tw._compact_label(state,"lead"))
@@ -135,7 +133,22 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         return subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"signals","quiz","HQ1","lead","--answers",answer],cwd=self.project,env=env,text=True,capture_output=True)
     def run_ready(self):
         r=subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"ready"],cwd=self.project,env=self.env,text=True,capture_output=True)
-        self.assertEqual(r.returncode,0,r.stderr); return self.state()
+        self.assertEqual(r.returncode,0,r.stderr)
+        deadline=time.time()+15  # ready grades in the background
+        while time.time()<deadline and not ((self.state().get("signals",{}).get("lead") or {}).get("compact_check") or {}).get("answered"): time.sleep(.05)
+        return self.state()
+
+    def test_background_regrade_of_a_stale_stored_answer_never_overrides_a_newer_pass(self):
+        session=self.setup_compaction(); self.hook(session); self.record_read(session)
+        wrong="1. 故意错误；2. 故意错误；3. 故意错误；4. 故意错误"
+        self.run_quiz(wrong); self.run_quiz(wrong,broken=True)  # one graded miss, then a stored answer
+        stale=self.state()  # what a background sweep started from
+        good="\n".join(f"{i+1}. {v}" for i,v in enumerate(self.answer_values()))
+        self.assertEqual(self.run_quiz(good).returncode,0)  # the seat answers again and passes meanwhile
+        with mock.patch.dict(os.environ,self.env): tw._compact_sweep(self.project/".teamwork",stale)
+        sig=self.state()["signals"]["lead"]
+        self.assertTrue(sig["quizzes"]["HQ1"]["passed"]); self.assertEqual(sig["quizzes"]["HQ1"]["attempts"],2)
+        self.assertNotEqual(sig.get("color"),"red"); self.assertTrue(sig["compact_check"]["passed"])
 
     def test_stored_answer_is_regraded_by_ready_with_no_transcript_at_all(self):
         session=self.setup_compaction(); self.hook(session)  # no record: the seat's transcript is not on this machine
@@ -175,7 +188,9 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         self.assertNotEqual(missing.returncode,0); self.assertEqual(missing.stdout,""); self.assertIn("找不到答案文件",missing.stderr); self.assertNotIn(str(self.keys),missing.stderr)
         self.assertEqual(self.state(),before)
         ready=subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"ready"],cwd=self.project,env=self.env,text=True,capture_output=True)
-        self.assertEqual(ready.returncode,0,ready.stderr); self.assertEqual(self.state(),before)
+        self.assertEqual(ready.returncode,0,ready.stderr)
+        sweep=subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"screen","sweep"],cwd=self.project,env=self.env,text=True,capture_output=True)
+        self.assertEqual(sweep.returncode,0,sweep.stderr); self.assertEqual(self.state(),before)
 
     def test_unscored_retry_preserves_previous_pass_and_compact_check(self):
         session=self.setup_compaction(); self.hook(session); self.record_read(session)

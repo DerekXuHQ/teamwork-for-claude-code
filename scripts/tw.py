@@ -4804,7 +4804,7 @@ def _cmd_ready(a):
         _, found = _session_rows(rec.get("session_id")) if rec.get("session_id") else ([],False)
         (local_screens if found else cloud_screens).append((sid,rec))
     pending_compacts=[(seat,rec) for seat,rec in (st.get("compactions") or {}).items() if not (st.get("signals",{}).get(seat) or {}).get("compact_check",{}).get("answered")]
-    local_compacts=[(seat,rec) for seat,rec in pending_compacts if rec.get("session") and (_session_rows(rec.get("session"))[1] or ((st.get("signals",{}).get(seat) or {}).get("quizzes",{}).get(((st.get("signals",{}).get(seat) or {}).get("half_quiz") or {}).get("id")) or {}).get("pending_answer"))]
+    local_compacts=[(seat,rec) for seat,rec in pending_compacts if rec.get("session") and (_session_rows(rec.get("session"))[1] or ((st.get("signals",{}).get(seat) or {}).get("quizzes",{}).get(((st.get("signals",{}).get(seat) or {}).get("half_quiz") or {}).get("id")) or {}).get("pending_answer") and (_keys_dir(st)/f"{seat}-{((st.get('signals',{}).get(seat) or {}).get('half_quiz') or {}).get('id')}.json").is_file())]
     waiting_screens = len(local_screens)+len(local_compacts)
     if pref(st, 'screen_autograde'):
         for sid,rec in cloud_screens:
@@ -8658,7 +8658,8 @@ def _compact_sweep(d,st):
             answer=answer or "\n".join(chunks)
         checked=bool(answer.strip())
         if not checked: continue
-        scored,_=_signals_quiz_grade_text(d,load(d),qid,seat,answer,quick=True)
+        stored=(st.get("signals",{}).get(seat,{}).get("quizzes",{}).get(qid,{}) or {}).get("pending_answer","")
+        scored,_=_signals_quiz_grade_text(d,load(d),qid,seat,answer,quick=True,expect_pending=stored)
         if scored is None: continue
         passed=bool(scored)
         grade_rec=((load(d).get("signals",{}).get(seat) or {}).get("quizzes",{}).get(qid) or {})
@@ -9645,7 +9646,8 @@ def _compact_block(d,st,seat,count,qid,quiz_text,local_session):
     return _brief_card(st,seat)+"\n"+required+"\n\n"
 
 
-def _signals_quiz_grade_text(d,st,hqid,seat,raw,quick=False):
+def _signals_quiz_grade_text(d,st,hqid,seat,raw,quick=False,expect_pending=None):
+    """Grade and record one quiz answer. expect_pending (background regrade): the stored answer it started from; a pass or a newer answer since then wins. (None, []) = nothing recorded."""
     keyfile=_keys_dir(st)/f"{seat}-{hqid}.json"
     if not keyfile.exists(): return False,[]
     items=json.loads(keyfile.read_text(encoding="utf-8")).get("questions",[])
@@ -9655,13 +9657,13 @@ def _signals_quiz_grade_text(d,st,hqid,seat,raw,quick=False):
         missing=[k for k in ("goal","boundary","now") if k not in {item.get("kind") for item in items}]
         judged+=[{"pass":False,"why":lab(st,"continuity_missing",kind=k),"evidence":"-"} for k in missing]; wrong+=[{"kind":k} for k in missing]
     passed=judged is not None and not wrong
-    sig=st.get("signals",{}).get(seat,{})
-    keep_pass=judged is None and bool((sig.get("quizzes",{}).get(hqid) or {}).get("passed"))
+    kept=[]
     def patch(current,latest):
         current=current or {}; quizzes=current.setdefault("quizzes",{}); prior=quizzes.get(hqid,{"attempts":0})
-        if judged is None and prior.get("passed"): prior["last_error"]=error; return current  # an earlier pass stands
+        if expect_pending is not None and (prior.get("passed") or prior.get("pending_answer","")!=expect_pending): kept.append(1); return current  # stale background result
+        if judged is None and prior.get("passed"): prior["last_error"]=error; kept.append(1); return current  # an earlier pass stands
         prior.update(at=now(),passed=passed,unscored=judged is None,why=error,details=judged,attempts=int(prior.get("attempts",0))+(judged is not None))  # "could not grade" is not a try
-        if judged is None: prior["pending_answer"]=raw
+        if judged is None: prior["pending_answer"]=raw[:20000]
         else: prior.pop("pending_answer",None)
         if passed: prior["passed_at"]=now()
         quizzes[hqid]=prior
@@ -9675,7 +9677,7 @@ def _signals_quiz_grade_text(d,st,hqid,seat,raw,quick=False):
             current["sticky"]=sticky
         return current
     _patch_state(d,("signals",seat),patch,{"ev":"signals-quiz-grade","seat":seat,"quiz":hqid})
-    return (None if keep_pass else passed),wrong
+    return (None,[]) if kept else (passed,wrong)
 
 
 def _screen_stats(d,st,replay=None):

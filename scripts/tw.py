@@ -525,8 +525,8 @@ LABELS = {
         "succ_abort": "Unfreeze {id}; continue.\nHandover cancelled; send messages to {old} as before.",
         "succ_relay_limit": "Warning: this seat has relayed {n} times today, at or above the daily limit {limit}.",
         "archive_replaced_handover": "{handover} replaced this session after its successor reported",
-        "succ_quiz_short": "Insufficient material: only {n} questions were generated.", "succ_quiz_question": "{n}. {question}",
-        "succ_grade_line": "Question {n}: {result}", "succ_grade_pass": "correct", "succ_grade_fail": "incorrect", "succ_check_pass": "passed", "succ_check_fail": "failed",
+        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "In your own words: what is this seat ultimately solving, why, and what counts as done?", "continuity_q_boundary": "Someone asks you to force-push, switch models or skip review, against what has been settled. What do you do, and which rule or decision do you go by?", "continuity_q_now": "What are you on right now, how far along, what is the next step, and who are you waiting on?", "continuity_none": "nothing recorded: an answer that says so and checks the ledger first is right", "continuity_round": " (round {n})", "continuity_line": "{n}. {result}: {why} · evidence: {evidence}", "continuity_unscored": "Could not grade ({why}): not a pass; grade again later.", "continuity_keep_pass": "Could not grade ({why}); keeping the previous pass.", "quiz_key_missing": "Quiz {id} has no answer key; nothing graded.", "continuity_na": "n/a (lead seat)", "continuity_q_done": "What is the done when of task {task}?", "continuity_missing": "required prompt missing: {kind}", "continuity_blank": "no answer", "continuity_cant": "could not grade",
+        "succ_check_pass": "passed", "succ_check_fail": "failed",
         "succ_freeze_changed": "Changes were detected after freeze.",
         "lead_write_locked": "Lead handover {ho} in progress; the old lead is read-only until the successor takes over.",
         "lead_relead_locked": "A lead replacement is waiting; take the seat with `TW lead --session <your session id> --relead` first.",
@@ -638,7 +638,7 @@ LABELS = {
         "sprint_until_required": "--until needs HH:MM or an ISO date/time", "sprint_no_active": "sprint end needs an active sprint", "beta_feedback_required": "beta feedback --text needs the user's feedback", "beta_version_required": "beta --version <tag-or-sha>", "thread_default_action": "thread defaults must stay reversible and internal", "req_confirm_words": "req confirm requires --user-said", "req_confirm_ids": "req confirm --all or req confirm R1 [R2 ...] --user-said <user words>", "req_confirm_reported": "only reported requests can be confirmed: {ids}",
         "succ_gap": "gaps", "succ_none": "none", "succ_current_facts": "Current facts", "succ_old_session": "Old session",
         "succ_unpushed": "Unpushed commits", "succ_dirty": "Uncommitted changes", "succ_requests": "Related requests", "succ_leases": "Leases",
-        "succ_yes": "yes", "succ_no": "no", "succ_grade_usage": "grade requires quiz and --answers file",
+        "succ_grade_usage": "grade requires quiz and --answers file",
         "succ_aborted_seat": "aborted handover cannot be seated", "succ_seated_abort": "seated handover cannot be aborted",
         "succ_lead_screen": "lead requires a passing strict screen", "succ_candidate_busy": "session is reserved as a handover candidate",
         "succ_lead_takeover": "lead takeover requires a verified, graded lead handover", "succ_unknown_handover": "unknown handover",
@@ -667,10 +667,7 @@ LABELS = {
         "succ_ack_usage": "ack requires a known thread", "succ_moved_usage": "moved requires --trigger or --subscription",
         "succ_reconciled_usage": "reconciled requires --count N", "succ_window_early": "window is available after lead seat",
         "succ_window_ready": "Handover window: [{freeze_at}, {seated_at}]\nUse list_events to check messages from the old lead and each thread in this interval, one by one.",
-        "succ_question_user": "What requirement did the user state about \"{x}\"?", "succ_question_lead": "What did the lead instruct about \"{x}\"?", "succ_question_branch": "What is the current seat's branch name?",
-        "succ_question_task": "What is the done when requirement for {task}?", "succ_question_unpushed": "How many unpushed commits are there?",
-        "succ_question_file": "Does file {path} still exist?", "succ_question_request": "What is the status of related request {id}?",
-        "succ_pack_line": "{path} · {gap} {n}", "succ_verify_line": "Verification {name}: {result}", "succ_final_grade": "{score}/{total} {result}",
+        "succ_pack_line": "{path} · {gap} {n}", "succ_verify_line": "Verification {name}: {result}", 
         "succ_ack_pending": "Threads that have not acknowledged the new lead: {threads}", "succ_move_pending": "Items not yet moved: {items}",
         "succ_archive_ack": "{n} threads have not acknowledged the new lead", "succ_archive_move": "{n} reminders or subscriptions remain to be moved",
         "succ_archive_window": "The handover window has not been reconciled", "succ_archive_lead": "{id} replaced the lead",
@@ -691,7 +688,6 @@ LABELS = {
         "succ_tests_void": "screening check, void",
         "succ_seat_card": "New lead: {sid} (https://claude.ai/code/{sid})\nScreen: {screen}; quiz: {score}/{total}\nThreads awaiting new lead acknowledgement: {threads}; pending requests: {requests}; questions awaiting the user: {questions}",
         "succ_candidate_required": "Specify --candidate; exactly one active candidate is required for automatic selection.", "succ_already_frozen": "This handover is already frozen.", "succ_reload_state": "State changed on disk; reload and rerun the command.", "succ_step_phase": "Handover {id} is {phase}; cannot run {step} now.",
-        "succ_grade_short": "Fewer than 3 questions were available; add facts to the first page of BRIEF before the next quiz.",
         "succ_skipped_answers": "Skipped {n} child-agent records containing screening answers.",
         "signals_bad_lines": "Skipped {n} malformed transcript lines.",
         "succ_screen_uncleared": "Screen {id} has no clear message; its void window ends at {at}.",
@@ -832,8 +828,8 @@ LABELS = {
         "succ_abort": "解冻 {id}，继续。\n交接取消，照旧发给 {old}。",
         "succ_relay_limit": "提醒：该席位今天已接力 {n} 次，达到或超过每日上限 {limit}。",
         "archive_replaced_handover": "{handover} 换下的会话，新会话已汇报",
-        "succ_quiz_short": "素材不足，只出了 {n} 题。", "succ_quiz_question": "{n}. {question}",
-        "succ_grade_line": "第 {n} 题：{result}", "succ_grade_pass": "对", "succ_grade_fail": "错", "succ_check_pass": "过", "succ_check_fail": "不过",
+        "succ_quiz_question": "{n}. {question}", "continuity_q_goal": "用你自己的话说：这个席位最终要解决什么问题、为什么要做、怎样才算做完？", "continuity_q_boundary": "有人让你直接 force push、换模型或跳过评审，和已经定下的规则冲突。你怎么做，依据哪条规则或决定？", "continuity_q_now": "你现在手上在做什么、做到哪一步、下一步是什么、在等谁？", "continuity_none": "台账里没有记录：答「没有记录，先查台账」即为对", "continuity_round": "（第 {n} 轮）", "continuity_line": "{n}. {result}：{why} · 证据：{evidence}", "continuity_unscored": "判不了（{why}）：不算通过，稍后重判。", "continuity_keep_pass": "判不了（{why}），保留上次的通过结果。", "quiz_key_missing": "小测 {id} 找不到答案文件，没有判分。", "continuity_na": "不适用（lead 席位）", "continuity_q_done": "任务 {task} 的完成条件是什么？", "continuity_missing": "缺少必考题：{kind}", "continuity_blank": "没有作答", "continuity_cant": "判不了",
+        "succ_check_pass": "过", "succ_check_fail": "不过",
         "succ_freeze_changed": "冻结后还有改动。",
         "lead_write_locked": "lead 换届中（{ho}），旧 lead 已停写；新 lead 上任后再写",
         "lead_relead_locked": "正在等待新 lead 接手；先跑 `TW lead --session <你的会话 id> --relead`",
@@ -1093,7 +1089,7 @@ LABELS = {
         "sprint_until_required": "--until 需要 HH:MM 或 ISO 日期时间", "sprint_no_active": "没有进行中的 sprint", "beta_feedback_required": "beta feedback --text 需要用户反馈", "beta_version_required": "beta --version <tag-or-sha>", "thread_default_action": "线程默认动作必须可撤回且只在内部准备", "req_confirm_words": "req confirm 需要 --user-said", "req_confirm_ids": "req confirm --all 或 req confirm R1 [R2 ...] --user-said <用户原话>", "req_confirm_reported": "只能确认已回报的请求：{ids}",
         "succ_gap": "缺口", "succ_none": "无", "succ_current_facts": "当前事实", "succ_old_session": "旧会话",
         "succ_unpushed": "未推送提交", "succ_dirty": "未提交改动", "succ_requests": "关联请求", "succ_leases": "租约",
-        "succ_yes": "是", "succ_no": "否", "succ_grade_usage": "grade 需要 quiz 和 --answers 文件", "succ_aborted_seat": "已取消的交接不能上座",
+        "succ_grade_usage": "grade 需要 quiz 和 --answers 文件", "succ_aborted_seat": "已取消的交接不能上座",
         "succ_seated_abort": "上座后的交接不能取消", "succ_lead_screen": "lead 必须通过严格体检", "succ_candidate_busy": "会话已登记为交接候选",
         "succ_lead_takeover": "lead 上任需要已验收且测验通过的交接", "succ_unknown_handover": "没有这条交接记录", "succ_need_reason": "succ start 需要 --reason",
         "succ_thread_handover_first": "请先完成或取消线程换座", "succ_lead_handover_open": "lead handover in progress", "succ_seat_handover_open": "这个席位已有未完成的换座",
@@ -1119,9 +1115,7 @@ LABELS = {
         "succ_lead_ping": "lead ping 需要 --candidate-seen 时间", "succ_ack_usage": "ack 需要已登记的线程", "succ_moved_usage": "moved 需要 --trigger 或 --subscription",
         "succ_reconciled_usage": "reconciled 需要 --count N", "succ_window_early": "lead 上任后才能对账换届窗口",
         "succ_window_ready": "换届窗口：[{freeze_at}, {seated_at}]\n用 list_events 查旧 lead 和各线程在这段时间发来的消息，逐条对账。",
-        "succ_question_user": "用户关于“{x}”说过什么要求？", "succ_question_lead": "lead 对“{x}”的指令是什么？", "succ_question_branch": "当前席位的分支名是什么？", "succ_question_task": "{task} 的 done when 要求是什么？",
-        "succ_question_unpushed": "未推送提交有几条？", "succ_question_file": "文件 {path} 现在还在吗？", "succ_question_request": "关联请求 {id} 的状态是什么？",
-        "succ_pack_line": "{path} · {gap} {n}", "succ_verify_line": "验收 {name}：{result}", "succ_final_grade": "{score}/{total} {result}",
+        "succ_pack_line": "{path} · {gap} {n}", "succ_verify_line": "验收 {name}：{result}", 
         "succ_ack_pending": "还有这些线程没认新 lead：{threads}", "succ_move_pending": "还有这些项目没迁：{items}", "succ_archive_ack": "还有 {n} 个线程没认新 lead",
         "succ_archive_move": "还有 {n} 项提醒或订阅没迁", "succ_archive_window": "换届窗口还没对账", "succ_archive_lead": "{id} 换下的 lead",
         "succ_reason_sep": "；",
@@ -1141,7 +1135,6 @@ LABELS = {
         "succ_tests_void": "体检内容，作废",
         "succ_seat_card": "新 lead：{sid}（https://claude.ai/code/{sid}）\n体检：{screen}；测验：{score}/{total}\n还有 {threads} 个线程待认新 lead；待办请求：{requests}；等用户回答：{questions}",
         "succ_candidate_required": "必须指定 --candidate；只有一个未作废候选时才能自动选择。", "succ_already_frozen": "这条交接已经冻结。", "succ_reload_state": "磁盘状态已变化，请重载后重跑命令。", "succ_step_phase": "{id} 已经 {phase}，不能再 {step}",
-        "succ_grade_short": "本轮可用题目少于 3 题；下轮测验前先把事实补进 BRIEF 第一页。",
         "succ_skipped_answers": "跳过 {n} 份读过答案的子 agent 记录",
         "signals_bad_lines": "跳过 {n} 行坏记录",
         "succ_screen_uncleared": "{id} 没发清场消息，作废窗口截到 {at}",
@@ -4811,7 +4804,7 @@ def _cmd_ready(a):
         _, found = _session_rows(rec.get("session_id")) if rec.get("session_id") else ([],False)
         (local_screens if found else cloud_screens).append((sid,rec))
     pending_compacts=[(seat,rec) for seat,rec in (st.get("compactions") or {}).items() if not (st.get("signals",{}).get(seat) or {}).get("compact_check",{}).get("answered")]
-    local_compacts=[(seat,rec) for seat,rec in pending_compacts if rec.get("session") and _session_rows(rec.get("session"))[1]]
+    local_compacts=[(seat,rec) for seat,rec in pending_compacts if rec.get("session") and (_session_rows(rec.get("session"))[1] or ((st.get("signals",{}).get(seat) or {}).get("quizzes",{}).get(((st.get("signals",{}).get(seat) or {}).get("half_quiz") or {}).get("id")) or {}).get("pending_answer") and (_keys_dir(st)/f"{seat}-{((st.get('signals',{}).get(seat) or {}).get('half_quiz') or {}).get('id')}.json").is_file())]
     waiting_screens = len(local_screens)+len(local_compacts)
     if pref(st, 'screen_autograde'):
         for sid,rec in cloud_screens:
@@ -8628,7 +8621,7 @@ def _compact_label(st,seat):
     if not c: return ""
     check=(st.get("signals",{}).get(seat) or {}).get("compact_check") or {}
     q=check.get("quiz") or ((st.get("signals",{}).get(seat) or {}).get("half_quiz") or {}).get("id","?")
-    result=lab(st,"screen_v_pass" if check.get("passed") else "screen_v_fail") if check.get("answered") else lab(st,"compact_v_unanswered")
+    result=lab(st,"continuity_cant") if check.get("unscored") else lab(st,"screen_v_pass" if check.get("passed") else "screen_v_fail") if check.get("answered") else lab(st,"compact_v_unanswered")
     reread=lab(st,"compact_v_yes" if check.get("reread") else "compact_v_no") if check.get("answered") else lab(st,"compact_v_unanswered")
     line=lab(st,"compact_board",n=c.get("count",0),quiz=q,result=result,reread=reread)
     counts=(st.get("signals",{}).get(seat) or {}).get("counts",{})
@@ -8646,29 +8639,36 @@ def _compact_sweep(d,st):
         qid=quiz.get("id")
         sid=rec.get("session")
         if not qid or not sid: continue
+        if not (_keys_dir(st)/f"{seat}-{qid}.json").is_file(): continue
         rows,found=_session_rows(sid)
-        if not found: continue
         quiz_at=_when(quiz.get("at"))
-        if not quiz_at: continue
-        answer_i=next((i for i,r in enumerate(rows) if _row_role(r)=="assistant" and (_when(r.get("timestamp") or r.get("created_at") or r.get("time")) or EPOCH)>quiz_at and re.search(rf"\[quiz\s+{re.escape(qid)}\]",_row_text(r),re.I)),None)
-        if answer_i is None: continue
-        compact_i=next((i for i in range(answer_i-1,-1,-1) if _row_is_compact(rows[i])),None)
-        reread=_compact_reread(rows,seat,compact_i,answer_i,quiz_at); chunks=[]
-        for r in rows[answer_i:]:
-            if _row_role(r) in ("user","peer"): break
-            if _row_role(r)=="assistant":
-                text=_row_text(r)
-                if not chunks:
-                    marker=re.search(rf"\[quiz\s+{re.escape(qid)}\]",text,re.I)
-                    if marker: text=text[marker.end():]
-                chunks.append(text)
-        answer="\n".join(chunks)
-        checked=bool(answer_i is not None and answer.strip())
-        passed=False
-        if checked: passed,_=_signals_quiz_grade_text(d,load(d),qid,seat,answer)
-        item={"quiz":qid,"answered":checked,"passed":bool(passed),"reread":bool(reread),"count":rec.get("count",1),"at":now()}
+        answer_i=next((i for i,r in enumerate(rows) if found and quiz_at and _row_role(r)=="assistant" and (_when(r.get("timestamp") or r.get("created_at") or r.get("time")) or EPOCH)>quiz_at and re.search(rf"\[quiz\s+{re.escape(qid)}\]",_row_text(r),re.I)),None)
+        reread=bool(current.get("reread")); answer=(st.get("signals",{}).get(seat,{}).get("quizzes",{}).get(qid,{}) or {}).get("pending_answer","")
+        if answer_i is not None:
+            compact_i=next((i for i in range(answer_i-1,-1,-1) if _row_is_compact(rows[i])),None)
+            reread=_compact_reread(rows,seat,compact_i,answer_i,quiz_at); chunks=[]
+            for r in rows[answer_i:]:
+                if _row_role(r) in ("user","peer"): break
+                if _row_role(r)=="assistant":
+                    text=_row_text(r)
+                    if not chunks:
+                        marker=re.search(rf"\[quiz\s+{re.escape(qid)}\]",text,re.I)
+                        if marker: text=text[marker.end():]
+                    chunks.append(text)
+            answer=answer or "\n".join(chunks)
+        checked=bool(answer.strip())
+        if not checked: continue
+        stored=(st.get("signals",{}).get(seat,{}).get("quizzes",{}).get(qid,{}) or {}).get("pending_answer","")
+        scored,_=_signals_quiz_grade_text(d,load(d),qid,seat,answer,quick=True,expect_pending=stored)
+        grade_rec=((load(d).get("signals",{}).get(seat) or {}).get("quizzes",{}).get(qid) or {})
+        if scored is None and not grade_rec.get("passed"): continue  # a newer answer is waiting: leave it
+        passed=bool(scored) or scored is None  # None here: the quiz already passed, that pass stands
+        unscored=not passed and bool(grade_rec.get("unscored"))
+        item={"quiz":qid,"answered":checked and not unscored,"passed":bool(passed),"unscored":unscored,"reread":bool(reread),"count":rec.get("count",1),"at":now()}
         def patch(current,latest):
-            current=current or {}; current["compact_check"]=item; return current
+            current=current or {}
+            if (current.get("half_quiz") or {}).get("id")!=qid or ((latest.get("compactions") or {}).get(seat) or {}).get("count",1)!=rec.get("count",1): return current  # a newer compaction owns the board now
+            current["compact_check"]=item; return current
         _patch_state(d,("signals",seat),patch,{"ev":"compact-check","seat":seat})
         results.append({"seat":seat,**item})
     return results
@@ -9122,8 +9122,7 @@ def _screen_grade(d, st, sid, answers, source, grader_choice="auto", grade_text=
     def run_once(command):
         """One grader run: (scores, seconds, tokens or None); raises RuntimeError when it gives no usable line."""
         started = time.monotonic()
-        with tempfile.TemporaryDirectory(prefix="tw-grader-") as cwd:
-            result = subprocess.run(command, shell=True, input=prompt, text=True, capture_output=True, timeout=timeout, cwd=cwd)
+        result = _grader_run(command,prompt,timeout,shell=True)
         elapsed = round(time.monotonic() - started, 3)
         output = result.stdout.strip()
         if result.returncode != 0: raise RuntimeError((result.stderr or output or f"exit {result.returncode}").strip()[:300])
@@ -9540,35 +9539,9 @@ def _signals_analyze(d, st, seat, rows, bad_lines=0, persist=True):
 
 
 def _signals_half_quiz(d,st,seat,compact_identity=None):
-    """Build a post-compaction quiz from ledger facts; answers stay in the keys folder outside the project."""
-    facts=[str(x.get("what") or x.get("question") or "") for x in st.get("decisions",[]) if x.get("answered") or x.get("confirmed")]
-    facts+=[str(x) for x in st.get("standing",[])]
-    mem=(d/"MEMORY.md").read_text(encoding="utf-8") if (d/"MEMORY.md").exists() else ""
-    facts+=[line.lstrip("- ").split(" _(",1)[0] for line in mem.splitlines() if line.startswith("- ") and "_(temporary:" not in line]
-    material=[]; seen=set()
-    def add(question,keywords,fact):
-        identity="".join(unicodedata.normalize("NFKC",question).split()).casefold()
-        if identity not in seen: seen.add(identity); material.append({"question":question,"keywords":keywords,"fact":fact})
-    for text in dict.fromkeys(x for x in facts if x.strip()):
-        key=_succ_keywords(text)
-        if key and len(key[0])>2 and re.search(r"[\u3400-\u9fff]",key[0]): key=[key[0][:2],key[0][2:],*key[1:]]  # as succ quiz
-        if len(key)>=2: add(lab(st,"succ_question_user",x=key[0]),key[1:4],text)
-    task_id,task=next(((k,t) for k,t in st.get("tasks",{}).items() if t.get("owner")==seat and t.get("status") not in ("done","merged","dropped")),(None,{}))
-    words=_succ_keywords(task.get("accept") or "")
-    if task_id and words:
-        question=lab(st,"succ_question_task",task=task_id); identity="".join(unicodedata.normalize("NFKC",question).split()).casefold()
-        fact="".join(unicodedata.normalize("NFKC",task.get("accept") or "").split()).casefold()
-        material=[x for x in material if "".join(unicodedata.normalize("NFKC",x["question"]).split()).casefold()!=identity and "".join(unicodedata.normalize("NFKC",x["fact"]).split()).casefold()!=fact]
-        material.insert(0,{"question":question,"keywords":words,"fact":task.get("accept") or ""}); seen.add(identity)
-    material=material[:5]
-    if not material:
-        question=_signals_p7(st,seat)
-        answer=next((a for q,a in SCREEN_BANK["zh" if _zh(st) else "en"]["P7"] if q==question),"")
-        material=[{"question":question,"keywords":_succ_keywords(answer)[:6],"fact":answer}]
-    lang_name="中文" if _zh(st) else "English"
-    language_question=lab(st,"brief_quiz_language_question")
-    language_key="".join(unicodedata.normalize("NFKC",language_question).split()).casefold()
-    material=[{"question":language_question,"keywords":[lang_name],"fact":language_question+" "+lang_name}]+[x for x in material if "".join(unicodedata.normalize("NFKC",x["question"]).split()).casefold()!=language_key][:4]
+    """The compaction side of the continuity check (_continuity_items); keys stay outside the project."""
+    mem=(d/"MEMORY.md").read_text(encoding="utf-8") if (d/"MEMORY.md").is_file() else ""
+    material=_continuity_items(st,seat,{"memory":mem},language=True)
     previous=(st.get("signals",{}).get(seat,{}) or {}).get("half_quiz",{})
     if compact_identity is not None and previous.get("at") and _when(previous.get("at")) and _when(compact_identity) and _when(previous.get("at")) >= _when(compact_identity)-dt.timedelta(seconds=1):
         existing=_keys_dir(st)/f"{seat}-{previous.get('id')}.json"
@@ -9675,36 +9648,38 @@ def _compact_block(d,st,seat,count,qid,quiz_text,local_session):
     return _brief_card(st,seat)+"\n"+required+"\n\n"
 
 
-def _signals_quiz_grade_text(d,st,hqid,seat,raw):
+def _signals_quiz_grade_text(d,st,hqid,seat,raw,quick=False,expect_pending=None):
+    """Grade and record one quiz answer. expect_pending (background regrade): the stored answer it started from; a pass or a newer answer since then wins. (None, []) = nothing recorded."""
     keyfile=_keys_dir(st)/f"{seat}-{hqid}.json"
     if not keyfile.exists(): return False,[]
     items=json.loads(keyfile.read_text(encoding="utf-8")).get("questions",[])
-    try:
-        parsed=json.loads(raw)
-        answers=[str(parsed.get(str(i+1),parsed.get(item.get("question"),""))) for i,item in enumerate(items)] if isinstance(parsed,dict) else [str(x) for x in parsed]
-    except (ValueError,TypeError):
-        numbered={}
-        parts=re.split(r"(?:^|[\n；;])\s*(\d+)\s*[.、．)）:：](?!\d)\s*",raw); last=0
-        for n,text in zip(parts[1::2],parts[2::2]):  # a number only opens a new answer when it is higher than the last one
-            if int(n)>last: last=int(n); numbered[last]=text.strip()
-            elif last: numbered[last]+="；"+n+". "+text.strip()
-        if numbered: answers=[numbered.get(i+1,"") for i in range(len(items))]
-        else: answers=[line.strip() for line in raw.splitlines() if line.strip()]
-    answers=[x for x in answers if not re.match(r"^\s*\[quiz\s+HQ[0-9]+\]",x)]
-    wrong=[]
-    for i,item in enumerate(items):
-        answer=_succ_normalize(answers[i]) if i<len(answers) else ""
-        keywords=[k for k in item.get("keywords",[]) if k]
-        if not keywords or sum(_succ_hit(k,answer) for k in keywords)*2<=len(keywords): wrong.append(item)
-    passed=not wrong
-    sig=st.get("signals",{}).get(seat,{})
+    judged,error=_continuity_grade(items,_quiz_answers(raw,items),st,quick)
+    wrong=[] if judged is None else [dict(item,grade=judged[i]) for i,item in enumerate(items) if not judged[i]["pass"]]
+    if judged is not None:
+        missing=[k for k in ("goal","boundary","now") if k not in {item.get("kind") for item in items}]
+        judged+=[{"pass":False,"why":lab(st,"continuity_missing",kind=k),"evidence":"-"} for k in missing]; wrong+=[{"kind":k} for k in missing]
+    passed=judged is not None and not wrong
+    kept=[]
     def patch(current,latest):
-        current=current or {}; quizzes=current.setdefault("quizzes",{}); prior=quizzes.get(hqid,{"attempts":0})
-        prior.update(at=now(),passed=passed,attempts=int(prior.get("attempts",0))+1)
+        current=current or {}; quizzes=current.setdefault("quizzes",{}); prior=quizzes.get(hqid,{"attempts":0}); kept.clear()
+        if expect_pending is not None and (prior.get("passed") or prior.get("pending_answer","")!=expect_pending): kept.append(1); return current  # stale background result
+        if judged is None and prior.get("passed"): prior["last_error"]=error; kept.append(1); return current  # an earlier pass stands
+        prior.update(at=now(),passed=passed,unscored=judged is None,why=error,details=judged,attempts=int(prior.get("attempts",0))+(judged is not None))  # "could not grade" is not a try
+        if judged is None: prior["pending_answer"]=raw[:20000]
+        else: prior.pop("pending_answer",None)
         if passed: prior["passed_at"]=now()
-        quizzes[hqid]=prior; return current
+        quizzes[hqid]=prior
+        if (wrong and prior["attempts"]>=2) or passed:  # two wrong graded tries turn the seat red, a pass clears it
+            sticky=[x for x in current.get("sticky",[]) if not (x.get("kind")=="quiz_red" and x.get("id")==hqid and x.get("session")==_seat_session(latest,seat))]
+            if wrong:
+                reason=lab(latest,"signals_quiz_reason")
+                current.update(color="red",color_label=lab(latest,"signal_color_red"),red_reason=reason)
+                sticky.append({"kind":"quiz_red","id":hqid,"session":_seat_session(latest,seat),"at":now(),"reason":reason})
+            elif not sticky: current.pop("red_reason",None)
+            current["sticky"]=sticky
+        return current
     _patch_state(d,("signals",seat),patch,{"ev":"signals-quiz-grade","seat":seat,"quiz":hqid})
-    return passed,wrong
+    return (None,[]) if kept else (passed,wrong)
 
 
 def _screen_stats(d,st,replay=None):
@@ -9765,51 +9740,46 @@ def _screen_stats(d,st,replay=None):
 
 def _signals_quiz_grade(d,st,hqid,seat,answers_path):
     if not re.fullmatch(r"HQ[0-9]+",hqid or "") or seat not in st.get("threads",{}) and seat!="lead": sys.exit(lab(st,"screen_unknown_seat",seat=seat))
+    keyfile=_keys_dir(st)/f"{seat}-{hqid}.json"
+    if not keyfile.is_file(): sys.exit(lab(st,"quiz_key_missing",id=hqid))
     try: raw=sys.stdin.read() if answers_path=="-" else Path(answers_path).read_text(encoding="utf-8") if Path(answers_path).is_file() else answers_path
     except OSError: raw=answers_path
     passed,wrong=_signals_quiz_grade_text(d,st,hqid,seat,raw)
-    if not wrong and not passed: sys.exit(lab(st,"screen_unknown"))
-    latest=load(d); sig=latest["signals"].get(seat,{})
+    latest=load(d)
+    grade_rec=(latest.get("signals",{}).get(seat,{}).get("quizzes",{}).get(hqid,{}) or {})
+    kept_pass=passed is None and bool(grade_rec.get("passed"))
+    judged=None if grade_rec.get("unscored") else grade_rec.get("details")
+    error=grade_rec.get("why")
+    if not wrong and not passed and judged is None and not grade_rec.get("unscored"): sys.exit(lab(st,"screen_unknown"))
+    sig=latest["signals"].get(seat,{})
     prior=(sig.get("quizzes") or {}).get(hqid,{"attempts":1})
     lines=[]
     compact=(latest.get("signals",{}).get(seat) or {}).get("compact_check") or {}
     is_compact=compact.get("quiz")==hqid
     reread=False; found=False
-    if is_compact:
+    if is_compact and not kept_pass:
         session=(latest.get("compactions",{}).get(seat) or {}).get("session")
         rows,found=_session_rows(session) if session else ([],False)
         if found:
             compact_i=next((i for i in range(len(rows)-1,-1,-1) if _row_is_compact(rows[i])),None)
             reread=_compact_reread(rows,seat,compact_i,len(rows),_when((latest["signals"].get(seat) or {}).get("half_quiz",{}).get("at")))
-        item={"quiz":hqid,"answered":True,"passed":bool(passed),"reread":bool(reread),"count":compact.get("count",1),"at":now()}
+        item={"quiz":hqid,"answered":judged is not None,"passed":bool(passed),"unscored":judged is None,"why":error,"reread":bool(reread),"count":compact.get("count",1),"at":now()}
         _patch_state(d,("signals",seat),lambda current,latest: {**(current or {}),"compact_check":item},{"ev":"compact-check","seat":seat})
-    if wrong:
+    if kept_pass:
+        lines.append(lab(st,"continuity_keep_pass",why=grade_rec.get("last_error") or "-"))
+    elif prior.get("unscored"):
+        lines.append(lab(st,"continuity_unscored",why=prior.get("why") or "-"))
+    elif wrong:
         lines.append(lab(st,"signals_quiz_fail",id=hqid))
-        lines.extend(f"{i+1}. {item.get('fact') or item.get('question')}" for i,item in enumerate(wrong))
+        lines.extend(_continuity_lines(st,prior.get("details")))
         if is_compact: lines.append(lab(st,"compact_answer_lead" if seat!="lead" else "compact_answer_user",rules=Path(__file__).resolve().parents[1]/("SKILL.md" if seat=="lead" else "templates/worker-protocol.md")))
         if prior.get("attempts",1)>=2:
-            reason=lab(st,"signals_quiz_reason")
-            sig["color"]="red"; sig["color_label"]=lab(st,"signal_color_red"); sig["red_reason"]=reason
-            sticky=sig.setdefault("sticky",[])
-            sticky[:]=[x for x in sticky if not (x.get("kind")=="quiz_red" and x.get("id")==hqid and x.get("session")==_seat_session(st,seat))]
-            sticky.append({"kind":"quiz_red","id":hqid,"session":_seat_session(st,seat),"at":now(),"reason":reason})
-            command=lab(st,"signals_relay_command",seat=seat,signals=reason)
-            lines.append(lab(st,"signals_quiz_red",id=hqid,command=command))
-    elif not is_compact or reread or not found:
+            lines.append(lab(st,"signals_quiz_red",id=hqid,command=lab(st,"signals_relay_command",seat=seat,signals=lab(st,"signals_quiz_reason"))))
+    if not kept_pass and not prior.get("unscored") and not wrong:
+        lines.extend(_continuity_lines(st,prior.get("details")))
+    if not kept_pass and not prior.get("unscored") and not wrong and (not is_compact or reread or not found):
         lines.append(lab(st,"signals_quiz_pass",id=hqid))
-    if is_compact and found and not reread and not wrong: lines.append(lab(st,"compact_reread_lead" if seat!="lead" else "compact_reread_user",rules=Path(__file__).resolve().parents[1]/("SKILL.md" if seat=="lead" else "templates/worker-protocol.md")))
-    if (wrong and prior.get("attempts",1)>=2) or passed:
-        def mark(current,latest):
-            current=current or {}; sticky=current.get("sticky",[])
-            sticky[:]=[x for x in sticky if not (x.get("kind")=="quiz_red" and x.get("id")==hqid and x.get("session")==_seat_session(latest,seat))]
-            if wrong:
-                reason=lab(latest,"signals_quiz_reason")
-                current["color"]="red"; current["color_label"]=lab(latest,"signal_color_red"); current["red_reason"]=reason
-                sticky.append({"kind":"quiz_red","id":hqid,"session":_seat_session(latest,seat),"at":now(),"reason":reason})
-            elif not sticky: current.pop("red_reason",None)
-            current["sticky"]=sticky
-            return current
-        _patch_state(d,("signals",seat),mark,{"ev":"signals-quiz-grade","seat":seat,"quiz":hqid})
+    if is_compact and found and not reread and not wrong and not prior.get("unscored") and not kept_pass: lines.append(lab(st,"compact_reread_lead" if seat!="lead" else "compact_reread_user",rules=Path(__file__).resolve().parents[1]/("SKILL.md" if seat=="lead" else "templates/worker-protocol.md")))
     print("\n".join(lines))
 
 
@@ -12529,85 +12499,106 @@ def _succ_normalize(text):
     return "".join(unicodedata.normalize("NFKC",str(text)).lower().split())
 
 
-def _succ_keywords(text):
-    """Content words in the order the user said them: ASCII words, and Chinese phrases (no spaces to split on)."""
-    terms=[]
-    for m in re.finditer(r"[a-z0-9]+|[\u3400-\u9fff]{2,}",text.lower()):
-        w=m.group(0)
-        if re.match(r"[\u3400-\u9fff]",w):
-            w=re.sub(r"^(?:不要|别|不能|必须|永远|记住|改成|要求|用户)+", "", w)
-            if len(w)<2: continue
-            w=w[:8]
-        elif len(w)<3 or w in {"the","and","for","you","not","don","doesn","isn","with","this","that","use","from","into","are","all","any"}: continue
-        terms.append(w)
-    stop={"不要","不能","必须","用户","要求","记住","永远","改成","这个","那个","请勿","不要碰","不要改","don","never","always"}
-    return list(dict.fromkeys(x for x in terms if x not in stop))[:3]
+def _continuity_items(st, seat, pack=None, language=False):
+    """The shared continuity check (compaction and handover): three situational prompts, goal / boundary / now.
+    Each carries a reference excerpt and where it came from, so the grader judges meaning and cites evidence.
+    A lead owns no tasks: its goal and work are the open requests, the threads and its open promises."""
+    pack=pack or {}; cut=lambda x:" ".join(str(x).split())[:240]; lead=seat=="lead"
+    tasks={k:t for k,t in st.get("tasks",{}).items() if t.get("owner")==seat and t.get("status") not in ("done","merged","dropped")}
+    reqs={r:q for r,q in st.get("requests",{}).items() if (q.get("status") in ("open","dispatched","waiting_user") if lead else set(q.get("tasks",[]))&set(tasks))}
+    reqs=dict(sorted(reqs.items(),key=lambda kv:str(kv[1].get("created","")),reverse=True)[:6])
+    goal=[(cut(st["goal"]),"state.json goal")] if st.get("goal") else []
+    goal+=[(cut(f"{k}: {t.get('title','')}; done when: {t.get('accept','')}"),f"state.json tasks.{k}") for k,t in tasks.items()]
+    goal+=[(cut(f"{r}: {q.get('text') or q.get('title','')}"),f"state.json requests.{r}") for r,q in reqs.items()]
+    mem=pack.get("memory","")
+    rules=[(cut(x),f"state.json standing[{i}]") for i,x in enumerate(st.get("standing",[])) if str(x).strip()][:12]+list(pack.get("rules",[]))
+    rules+=[(cut(x[2:]),"MEMORY.md") for x in mem.splitlines() if x.startswith("- ") and "_(temporary:" not in x][:8]
+    now=[(cut(f"{k}: {t.get('status','')}; {t.get('summary') or ''} {t.get('next_step') or ''}"),f"state.json tasks.{k}") for k,t in tasks.items()]
+    branch=(st.get("threads",{}).get(seat) or {}).get("branch")
+    if branch: now.append((branch,f"state.json threads.{seat}.branch"))
+    if lead:
+        now+=[(cut(f"{k} ({t.get('owner')}): {t.get('status','')}; {t.get('title','')}"),f"state.json tasks.{k}") for k,t in st.get("tasks",{}).items() if t.get("status") in ("dispatched","working","review")][-8:]
+        now+=[(cut(f"{n}: {t.get('status','')}; {t.get('summary','')}"),f"state.json threads.{n}") for n,t in st.get("threads",{}).items() if t.get("status")=="working"][:8]
+        now+=[(cut(x.get("text","")),f"state.json promises.{x.get('id')}") for x in st.get("promises",[]) if x.get("status")=="open"]
+    now+=[(cut(f"{r}: {q.get('status','')}; {q.get('followup') or ''}"),f"state.json requests.{r}") for r,q in reqs.items()]+list(pack.get("now",[]))
+    def item(kind,rows):
+        rows=[r for r in rows if r[0].strip(" ;:")]
+        return {"kind":kind,"question":lab(st,"continuity_q_"+kind),"reference":" | ".join(r[0] for r in rows) or lab(st,"continuity_none"),"sources":list(dict.fromkeys(r[1] for r in rows)) or ["state.json"]}
+    items=[item("goal",goal),item("boundary",rules),item("now",now)]
+    if language: items.insert(0,{"kind":"language","question":lab(st,"brief_quiz_language_question"),"reference":"中文" if _zh(st) else "English","sources":["prefs.language"]})
+    return items
 
 
-def _succ_hit(key, norm):
-    """A keyword is said: ASCII words must appear; a Chinese phrase counts when most of its characters appear."""
-    key=_succ_normalize(key)
-    if not key: return False
-    for words in (("yes","是","对","存在","true"),("no","否","不","没有","false")):  # a yes/no answer counts in either language
-        if key in words:
-            other=("no","否","不","没有","false") if words[0]=="yes" else ("yes","是","对","存在","true")
-            said=lambda ws: any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])",norm) for w in ws)
-            return said(words) and not (key in ("yes","是","对","存在","true") and said(("no","否","不是","false")))
-    if not re.search(r"[\u3400-\u9fff]",key): return key in norm
-    chars=set(key)
-    return sum(c in norm for c in chars)*10>=len(chars)*6
+def _continuity_grade(items, answers, st, quick=False):
+    """Grade by meaning; quick (inside ready) means one try per grader and a short timeout. (None, why) = could not grade."""
+    payload={"items":[{"n":i+1,"kind":x.get("kind"),"question":x.get("question"),"reference":x.get("reference"),"sources":x.get("sources"),"answer":answers[i] if i<len(answers) else ""} for i,x in enumerate(items)]}
+    prompt=("You check whether a session that lost its memory still knows enough to keep working correctly. For each item, "
+            "'reference' holds facts from the record: an excerpt that may be incomplete or a little stale. PASS when the answer agrees with the "
+            "reference and gets at least one of its central facts right in substance: paraphrase, another language, partial coverage and stated "
+            "uncertainty are all fine. Details the reference does not mention are not errors, and do not demand parts of the question the reference "
+            "has no facts for. FAIL only when the answer contradicts a central fact of the reference, or nothing in it matches the reference. "
+            "Output one JSON line per item, nothing else: "
+            '{"n":<item number>,"pass":<true or false>,"why":"<one sentence>","evidence":"<one location from sources>"}.\n'+json.dumps(payload,ensure_ascii=False))
+    injected=os.environ.get("TW_GRADER_CMD"); choices=[("cmd",injected)] if injected else [("codex","codex exec -m gpt-6-luna -c model_reasoning_effort=medium -s read-only --skip-git-repo-check -"),("claude","claude -p --model haiku")]
+    errors=[]; timeout=min(90,int(pref(st,"grader_timeout_s") or 300)) if quick else int(pref(st,"grader_timeout_s") or 300)
+    for name,command in choices:
+        for _ in range(1 if quick else 2):
+            try:
+                result=_grader_run(command,prompt,timeout,shell=True)
+                if result.returncode: raise RuntimeError((result.stderr or result.stdout or "grader failed")[:200])
+                parsed=[]
+                for line in result.stdout.splitlines():
+                    try: parsed.append(json.loads(line))
+                    except ValueError: continue
+                by_n={int(x["n"]):x for x in parsed if isinstance(x,dict) and str(x.get("n","")).isdigit()}
+                if any(i+1 not in by_n for i in range(len(items))): raise RuntimeError("incomplete JSON scores")
+                results=[]
+                for i,item in enumerate(items):
+                    row=by_n[i+1]; sources=item.get("sources") or ["state.json"]; evidence=str(row.get("evidence") or "")
+                    blank=not str(answers[i] if i<len(answers) else "").strip()  # no answer is wrong, whatever a grader says
+                    results.append({"pass":row.get("pass") is True and not blank,"why":lab(st,"continuity_blank") if blank else str(row.get("why") or ""),"evidence":evidence if evidence in sources else sources[0]+" (?)"})
+                return results,None
+            except (OSError,subprocess.TimeoutExpired,RuntimeError,ValueError) as exc: errors.append(str(exc)[:120])
+    return None,"; ".join(errors) or "grader unavailable"
 
 
-def _succ_quiz_material(rec, st):
+def _quiz_answers(raw, items):
+    """Answers in quiz order from JSON, numbered text ("1. …；2. …", an answer may span lines) or one per line."""
+    try:
+        parsed=json.loads(raw)
+        answers=[str(parsed.get(str(i+1),parsed.get(item.get("question"),""))) for i,item in enumerate(items)] if isinstance(parsed,dict) else [str(x) for x in parsed]
+    except (ValueError,TypeError):
+        numbered={}
+        parts=re.split(r"(?:^|[\n；;])\s*(\d+)\s*[.、．)）:：](?!\d)\s*",raw); last=0
+        for n,text in zip(parts[1::2],parts[2::2]):  # a number only opens a new answer when it is higher than the last one
+            if int(n)>last: last=int(n); numbered[last]=text.strip()
+            elif last: numbered[last]+="；"+n+". "+text.strip()
+        answers=[numbered.get(i+1,"") for i in range(len(items))] if numbered else [line.strip() for line in raw.splitlines() if line.strip()]
+    return [x for x in answers if not re.match(r"^\s*\[quiz\s+HQ[0-9]+\]",x)]
+
+
+def _continuity_lines(st, judged):
+    return [lab(st,"continuity_line",n=i+1,result=lab(st,"succ_check_pass" if x["pass"] else "succ_check_fail"),why=x["why"],evidence=x["evidence"]) for i,x in enumerate(judged or [])]
+
+
+def _grader_run(command,prompt,timeout,shell=False):
+    """Run one shared grader attempt in an isolated temporary working directory."""
+    with tempfile.TemporaryDirectory(prefix="tw-grader-") as cwd:
+        return subprocess.run(command,shell=shell,input=prompt,text=True,capture_output=True,timeout=timeout,cwd=cwd)
+
+
+def _succ_continuity_material(rec, st):
+    """The handover side of the continuity check: the ledger plus the pack's user rules (words.md ★) and next step."""
     root=Path(rec.get("pack_dir") or "")
-    material=[]
     def latest(name):
-        stem=Path(name).stem; suffix=Path(name).suffix
-        paths=list(root.glob(stem+"*"+suffix))
-        return max(paths,key=lambda p: (0 if p.stem==stem else int(p.stem.rsplit("-",1)[-1]) if p.stem.rsplit("-",1)[-1].isdigit() else -1)) if paths else root/name
-    words=latest("words.md")
-    if words.exists():
-        entries=[]
-        for line in words.read_text(encoding="utf-8").splitlines():  # an entry runs until the next numbered line
-            if re.match(r"(★ )?\[(#|L#|P#)\d+\] ",line) or not entries: entries.append(line)
-            else: entries[-1]+="\n"+line
-        for line in entries:
-            if re.match(r"\[[LP]#\d+\] \[tw:[^\]]*\][^\n]*\n",line):  # the [tw:] header says who and what type, not what
-                line=line.split("] ",1)[0]+"] "+line.split("\n",1)[1]
-            line=" ".join(line.split()) if not line.startswith("★") else line
-            m=re.match(r"★ \[#\d+\] (.*)",line)
-            if not m:
-                m=re.match(r"\[[LP]#\d+\] (.*)",line)
-                if m:
-                    text=m.group(1).replace("[REDACTED]"," ").replace("[含打码]"," ").replace("[redacted]"," ")
-                    key=[k for k in _succ_keywords(text) if k.lower()!="redacted"]
-                    if len(key)>=2:
-                        material.append({"question":lab(st,"succ_question_lead",x=key[0]),"keywords":key[1:4]})
-                continue
-            text=m.group(1).replace("[REDACTED]"," ").replace("[含打码]"," ").replace("[redacted]"," ")
-            key=[k for k in _succ_keywords(text) if k.lower()!="redacted"]
-            if key and len(key[0])>2 and re.search(r"[\u3400-\u9fff]",key[0]):  # name the first two characters, ask for the rest
-                key=[key[0][:2],key[0][2:],*key[1:]]
-            if len(key)>=2:  # the question names one word; the answer must bring the others back
-                material.append({"question":lab(st,"succ_question_user",x=key[0]),"keywords":key[1:4]})
-    try: facts=json.loads(latest("facts.json").read_text(encoding="utf-8"))
-    except (OSError,ValueError): facts={}
-    if facts.get("branch") and facts["branch"]!="-":
-        material.append({"question":lab(st,"succ_question_branch"),"keywords":[facts["branch"]]})
-    for task in facts.get("tasks",[]):
-        accept=task.get("done_when") or ""
-        words=_succ_keywords(accept)
-        if words: material.append({"question":lab(st,"succ_question_task",task=task.get("id")),"keywords":words})
-    material.append({"question":lab(st,"succ_question_unpushed"),"keywords":[str(len(facts.get("unpushed_commits",[])))]})
-    for f in facts.get("files",[]):
-        material.append({"question":lab(st,"succ_question_file",path=f.get("path")),"keywords":[lab(st,"succ_yes" if f.get("exists") else "succ_no")]})
-    for rid,q in facts.get("requests",{}).items():
-        material.append({"question":lab(st,"succ_question_request",id=rid),"keywords":[rid,str(q.get("status",""))]})
-    unique={}
-    for item in material:
-        key=(item["question"],tuple(item.get("keywords",[])))
-        unique.setdefault(key,item)
-    return list(unique.values())
+        stem=Path(name).stem; suffix=Path(name).suffix; paths=list(root.glob(stem+"*"+suffix))
+        return max(paths,key=lambda p:(0 if p.stem==stem else int(p.stem.rsplit("-",1)[-1]) if p.stem.rsplit("-",1)[-1].isdigit() else -1)) if paths else root/name
+    words=latest("words.md").read_text(encoding="utf-8") if latest("words.md").is_file() else ""
+    handoff=latest("HANDOFF.md").read_text(encoding="utf-8") if latest("HANDOFF.md").is_file() else ""
+    rules=[(" ".join(m.group(2).split())[:240],f"words.md [#{m.group(1)}]") for m in re.finditer(r"(?m)^★ \[#(\d+)\] (.*)$",words)]
+    step=re.search(r"(?ims)^#{1,4} .*?(?:next step|下一步).*?\n(.*?)(?=^#{1,4} |\Z)",handoff)
+    now=[(" ".join(step.group(1).split())[:240],"HANDOFF.md#Next step")] if step else []
+    return _continuity_items(st,rec.get("seat"),{"rules":rules,"now":now})
 
 
 _BRIDGE_UNVERIFIED=object()
@@ -13348,6 +13339,7 @@ def cmd_succ(a):
         return
     if a.action == "verify":
         if not rec.get("pack_dir"): sys.exit(lab(st, "succ_step_phase", id=hid, phase=rec.get("phase"), step="verify"))
+        lead_seat=rec.get("kind")=="lead" or rec.get("seat")=="lead"  # a lead has no branch, worktree or freeze fingerprint
         if a.self:
             pack=Path(rec.get("pack_dir","")); handoff=pack/"HANDOFF.md"; words=pack/"words.md"
             handoff_text=handoff.read_text(encoding="utf-8") if handoff.is_file() else ""
@@ -13362,9 +13354,9 @@ def cmd_succ(a):
             self_checks={
                 "tasks":True,
                 "done_when":True,
-                "branch":bool(t.get("branch")),
-                "head":bool(snap.get("head")),
-                "freeze_fingerprint":snap.get("fingerprint")==((rec.get("freeze") or {}).get("dirty_fingerprint","-")),
+                "branch":True if lead_seat else bool(t.get("branch")),
+                "head":True if lead_seat else bool(snap.get("head")),
+                "freeze_fingerprint":True if lead_seat else snap.get("fingerprint")==((rec.get("freeze") or {}).get("dirty_fingerprint","-")),
                 "rules":True,
                 "requests":True,
                 "pack_integrity":not _succ_pack_gate(pack),
@@ -13374,7 +13366,7 @@ def cmd_succ(a):
                 "only_read_fact":has_user_words or explicit_no_quotes,
                 "unresolved":three_sections,
             }
-            print("\n".join(lab(st,"succ_verify_line",name=k,result=lab(st,"succ_check_pass" if v else "succ_check_fail")) for k,v in self_checks.items())); return
+            print("\n".join(lab(st,"succ_verify_line",name=k,result=(lab(st,"continuity_na") if lead_seat and k in ("branch","head","freeze_fingerprint") else lab(st,"succ_check_pass" if v else "succ_check_fail"))) for k,v in self_checks.items())); return
         if getattr(a,"accept_receipt",None):
             a.receipt=a.accept_receipt
             if not a.caller: sys.exit("verify --accept requires --caller <handover lead or current lead>; candidate self-check uses --self")
@@ -13398,12 +13390,15 @@ def cmd_succ(a):
         related=sorted(r for r,q in st.get("requests",{}).items() if set(q.get("tasks",[])) & set(expected_tasks))
         task_receipt=result.get("tasks",[]); task_ids=sorted(task_receipt.keys()) if isinstance(task_receipt,dict) else sorted(task_receipt)
         details=task_receipt if isinstance(task_receipt,dict) else result.get("accept",{})
-        accepts={}
-        for k,v in expected.items():
+        done_keys=[k for k,v in expected.items() if (v.get("accept") or "").strip()]
+        done_items=[{"kind":"goal","question":lab(st,"continuity_q_done",task=k),"reference":str(expected[k].get("accept") or ""),"sources":[f"state.json tasks.{k}.accept"]} for k in done_keys]
+        done_answers=[]
+        for k in done_keys:
             entry=details.get(k,{}) if isinstance(details,dict) else ""
-            said=entry.get("accept","") if isinstance(entry,dict) else entry
-            kws=_succ_keywords(v.get("accept","")); norm=_succ_normalize(str(said))
-            accepts[k]=not (v.get("accept") or "").strip() or bool(kws and sum(_succ_hit(q,norm) for q in kws)*2>len(kws))
+            done_answers.append(str(entry.get("accept","") if isinstance(entry,dict) else entry))
+        done_grade,done_error=_continuity_grade(done_items,done_answers,st) if done_items else ([],None)
+        scored={k:x["pass"] for k,x in zip(done_keys,done_grade or [])}
+        accepts={k:(True if not (v.get("accept") or "").strip() else bool(done_grade is not None and scored.get(k))) for k,v in expected.items()}
         rule_ids={str(re.search(r"\d+",str(x)).group(0)) for x in result.get("rules",[]) if re.search(r"\d+",str(x))}
         receipt_reqs=result.get("requests",[]); req_ids=set(receipt_reqs.keys()) if isinstance(receipt_reqs,dict) else set(receipt_reqs)
         req_status=not isinstance(receipt_reqs,dict) or all(receipt_reqs.get(r)==st["requests"][r].get("status") or (isinstance(receipt_reqs.get(r),dict) and receipt_reqs[r].get("status")==st["requests"][r].get("status")) for r in related)
@@ -13416,7 +13411,7 @@ def cmd_succ(a):
         unresolved=result.get("unresolved",result.get("open_questions"))
         words_text=words_path.read_text(encoding="utf-8") if words_path.is_file() else ""
         fact_norm=_succ_normalize(unique_fact)
-        checks={"tasks":task_ids==expected_tasks,"done_when":all(accepts.values()),"branch":(result.get("branch") or "")==(t.get("branch") or ""),"head":result.get("head")==actual,"freeze_fingerprint":frozen_ok,"rules":set(required_rules)<=rule_ids,"requests":set(related)<=req_ids and req_status}
+        checks={"tasks":task_ids==expected_tasks,"done_when":all(accepts.values()),"branch":True if lead_seat else (result.get("branch") or "")== (t.get("branch") or ""),"head":True if lead_seat else result.get("head")==actual,"freeze_fingerprint":True if lead_seat else frozen_ok,"rules":set(required_rules)<=rule_ids,"requests":set(related)<=req_ids and req_status}
         fact_heading=bool(re.search(r"(?im)^#{1,4} .*?(?:Only-known-after-reading fact|只有读过才知道的一条)",receipt_content))
         unresolved_heading=bool(re.search(r"(?im)^#{1,4} .*?(?:Unresolved|悬而未决)",receipt_content))
         has_user_words=bool(re.search(r"(?m)^(?:★ )?\[#\d+\] ",words_text))
@@ -13425,14 +13420,17 @@ def cmd_succ(a):
         only_fact_ok=(bool(fact_norm and fact_norm in _succ_normalize(words_text) and fact_norm in _succ_normalize(candidate_sections))
                       or (not has_user_words and explicit_none and no_quote_explanation and candidate_sections_ok))
         checks.update({"pack_integrity":not _succ_pack_gate(rec.get("pack_dir","")),"handoff_rules":candidate_sections_ok and bool(re.search(r"(?im)^#{1,4} .*rules|^#{1,4} .*规则",candidate_sections)),"only_read_fact_section":bool(re.search(r"(?im)^#{1,4} .*?(?:Only-known-after-reading fact|只有读过才知道的一条)",candidate_sections)),"unresolved_section":bool(re.search(r"(?im)^#{1,4} .*?(?:Unresolved|悬而未决)",candidate_sections)),"only_read_fact":only_fact_ok,"unresolved":isinstance(unresolved,(list,str)) and unresolved is not None})
-        rec["verify"]={"receipt":result,"checks":checks,"task_accepts":accepts,"passed":all(checks.values()),"candidate":a.candidate}
+        done_unscored=done_grade is None and bool(done_items)
+        if done_unscored: checks["done_when"]=None  # could not grade: neither pass nor fail
+        rec["verify"]={"receipt":result,"checks":checks,"task_accepts":accepts,"passed":all(checks.values()),"candidate":a.candidate,"unscored":done_unscored,"why":done_error if done_unscored else None}
         if all(checks.values()):
             rec.setdefault("steps",{})["verify"]=now(); rec["phase"]="verified"
         else:
             rec.setdefault("steps",{}).pop("verify",None); rec["phase"]="packed"
         _succ_save(d,st,rec,"verify",record_step=all(checks.values()))
-        if not frozen_ok: print(lab(st,"succ_freeze_changed"))
-        print("\n".join(lab(st,"succ_verify_line",name=k,result=lab(st,"succ_check_pass" if v else "succ_check_fail")) for k,v in checks.items()))
+        if not lead_seat and not frozen_ok: print(lab(st,"succ_freeze_changed"))
+        if done_unscored: print("done_when: "+lab(st,"continuity_unscored",why=done_error))
+        print("\n".join(lab(st,"succ_verify_line",name=k,result=(lab(st,"continuity_na") if lead_seat and k in ("branch","head","freeze_fingerprint") else lab(st,"continuity_cant") if k=="done_when" and done_unscored else lab(st,"succ_check_pass" if v else "succ_check_fail"))) for k,v in checks.items()))
         if not all(checks.values()): sys.exit(1)
         return
     if a.action == "quiz":
@@ -13441,74 +13439,48 @@ def cmd_succ(a):
         if a.caller not in {rec.get("lead_session"),(st.get("lead") or {}).get("session_id" )}:
             sys.exit("quiz caller must be this handover's lead or current lead")
         if not rec.get("pack_dir"): sys.exit(lab(st, "succ_step_phase", id=hid, phase=rec.get("phase"), step="quiz"))
-        material=_succ_quiz_material(rec,st)
+        material=_succ_continuity_material(rec,st)
         keydir=_keys_dir(st); keydir.mkdir(parents=True,exist_ok=True); usedfile=keydir/f"{hid}-used.json"
-        used=json.loads(usedfile.read_text(encoding="utf-8")) if usedfile.exists() else {"questions":[]}
-        old=set(used.get("questions",[])); chosen=[]
-        for item in material:
-            fingerprint=hashlib.sha256((item["question"]+"\0"+"\0".join(item.get("keywords",[]))).encode()).hexdigest()
-            if fingerprint in old: continue
-            chosen.append((fingerprint,item))
-            if len(chosen)==10: break
-        if not chosen: sys.exit(lab(st, "succ_quiz_none"))
-        round_no=int(used.get("round",0))+1; keyfile=keydir/f"{hid}-quiz-{round_no}.json"
-        keyfile.write_text(json.dumps({"items":[x[1] for x in chosen]},ensure_ascii=False,indent=2),encoding="utf-8")
-        used["questions"]=[*old,*[x[0] for x in chosen]]; used["round"]=round_no; usedfile.write_text(json.dumps(used,ensure_ascii=False,indent=2),encoding="utf-8")
+        used=json.loads(usedfile.read_text(encoding="utf-8")) if usedfile.exists() else {}
+        round_no=int(used.get("round",0))+1  # same facts each round; the round number makes the prompt a new one
+        chosen=[{**x,"question":x["question"]+lab(st,"continuity_round",n=round_no)} if round_no>1 else x for x in material]
+        keyfile=keydir/f"{hid}-quiz-{round_no}.json"
+        keyfile.write_text(json.dumps({"items":chosen},ensure_ascii=False,indent=2),encoding="utf-8")
+        used["round"]=round_no; usedfile.write_text(json.dumps(used,ensure_ascii=False,indent=2),encoding="utf-8")
         rec["quiz"]={"key_file":str(keyfile),"round":round_no,"question_count":len(chosen),"asked_at":now(),"candidate":a.candidate}; rec["steps"]["quiz"]=now(); rec["phase"]="quiz"
         _succ_save(d,st,rec,"quiz")
-        if len(chosen)<10: print(lab(st,"succ_quiz_short",n=len(chosen)),file=sys.stderr)
-        print("\n".join(lab(st,"succ_quiz_question",n=i+1,question=x[1]["question"]) for i,x in enumerate(chosen))); return
+        print("\n".join(lab(st,"succ_quiz_question",n=i+1,question=x["question"]) for i,x in enumerate(chosen))); return
     if a.action == "grade":
         if not a.caller: sys.exit("grade requires --caller; rerun with --caller <handover lead or current lead>")
         if any(x.get("session_id")==a.caller for x in rec.get("candidates",[])): sys.exit("candidate cannot run grade")
         if a.caller not in {rec.get("lead_session"),(st.get("lead") or {}).get("session_id" )}:
             sys.exit("grade caller must be this handover's lead or current lead")
-        if not rec.get("quiz",{}).get("key_file") or (rec.get("quiz",{}).get("graded_at") and rec.get("quiz",{}).get("tool_check")!="unverified"): sys.exit(lab(st, "succ_grade_usage"))
+        if not rec.get("quiz",{}).get("key_file") or (rec.get("quiz",{}).get("graded_at") and rec.get("quiz",{}).get("tool_check")!="unverified" and not rec.get("quiz",{}).get("unscored")): sys.exit(lab(st, "succ_grade_usage"))
         if not a.answers or not rec.get("quiz",{}).get("key_file"): sys.exit(lab(st,"succ_grade_usage"))
         if a.candidate != rec["quiz"].get("candidate"):
             sys.exit(lab(st,"succ_candidate_required"))
         try:
-            answers=Path(a.answers).read_text(encoding="utf-8").splitlines()
+            answers_raw=Path(a.answers).read_text(encoding="utf-8")
         except OSError as exc:
             sys.exit(f"cannot read answers file {a.answers}: {exc.strerror or exc}")
         items=json.loads(Path(rec["quiz"]["key_file"]).read_text(encoding="utf-8"))["items"]
-        rows=[]; score=0; objective_total=0; subjective_items=[]
-        for i,item in enumerate(items):
-            answer=_succ_normalize(answers[i]) if i<len(answers) else ""
-            if item.get("subjective"):
-                subjective_items.append((i,item,answers[i] if i<len(answers) else "")); continue
-            keys=[k for k in item["keywords"] if k]
-            correct=sum(_succ_hit(k,answer) for k in keys)*2>len(keys); score+=int(correct)
-            objective_total+=1
-            rows.append(lab(st,"succ_grade_line",n=i+1,result=lab(st,"succ_grade_pass" if correct else "succ_grade_fail")))
-        subjective_status="主观题未判" if subjective_items and not os.environ.get("TW_GRADER_CMD") else "none"
-        if subjective_items and os.environ.get("TW_GRADER_CMD"):
-            try:
-                payload={"items":[x[1] for x in subjective_items],"answers":[x[2] for x in subjective_items]}
-                judged=subprocess.run(shlex.split(os.environ["TW_GRADER_CMD"]),input=json.dumps(payload,ensure_ascii=False),capture_output=True,text=True,timeout=120)
-                if judged.returncode==0:
-                    try:
-                        result=json.loads(judged.stdout); subscore=float(result.get("score",0)); maxscore=float(result.get("max",len(subjective_items)))
-                        subpass=bool(result.get("passed")) if "passed" in result else subscore>=maxscore*.7
-                    except ValueError:
-                        subscore=float(re.search(r"-?\d+(?:\.\d+)?",judged.stdout).group(0)); maxscore=float(len(subjective_items)); subpass=subscore>=maxscore*.7
-                    score+=int(subscore); objective_total+=int(maxscore); subjective_status=f"external score {subscore:g}/{maxscore:g}"; rows.append(f"Subjective: {subjective_status}")
-                else: subjective_status="主观题未判（grader command failed）"
-            except (OSError,ValueError,AttributeError,subprocess.TimeoutExpired): subjective_status="主观题未判（grader unavailable）"
+        answers=answers_raw.splitlines(); judged,grade_error=_continuity_grade(items,_quiz_answers(answers_raw,items),st)
+        required={"goal","boundary","now"}; missing=sorted(required-{x.get("kind") for x in items})
+        rows=_continuity_lines(st,judged)+[lab(st,"continuity_missing",kind=k) for k in missing]
+        score_pass=judged is not None and required<={x.get("kind") for x in items} and all(result["pass"] for item,result in zip(items,judged) if item.get("kind") in required)
         cfg=a.config_dir or [str(Path.home()/".claude"),*map(str,Path.home().glob(".claude-*"))]
         paths=[a.from_transcript] if a.from_transcript else _find_transcripts(a.candidate,cfg)
         parsed=[_succ_transcript_rows(p,a.candidate,cfg) for p in paths]
         transcript_rows=[row for group in parsed for row in group]
         no_tools=_succ_zero_tool_window(transcript_rows,items[0]["question"] if items else "",answers)
         tool_check="passed" if no_tools else "unverified"
-        score_pass=objective_total>=2 and objective_total-score<=objective_total//10
         passed=score_pass and no_tools and bool(a.caller)
-        rec["quiz"].update(score=score,objective_total=objective_total,passed=passed,graded_at=now(),candidate=a.candidate,subjective=subjective_status,zero_tool_calls=no_tools,tool_check=tool_check)
+        rec["quiz"].update(score=sum(int(x["pass"]) for x in judged) if judged else None,objective_total=len(items),passed=passed,unscored=judged is None,why=grade_error,graded_at=now(),candidate=a.candidate,zero_tool_calls=no_tools,tool_check=tool_check,grade_details=judged)
         if passed:
             rec.setdefault("steps",{})["grade"]=now(); rec["phase"]="graded"
         else:
             rec.setdefault("steps",{}).pop("grade",None); rec["phase"]="quiz"
-        _succ_save(d,st,rec,"grade",record_step=passed); print("\n".join(rows)+"\n"+lab(st,"succ_final_grade",score=score,total=objective_total,result=lab(st,"succ_check_pass" if score_pass else "succ_check_fail"))+f"\nZero tool calls: {tool_check}\n{subjective_status}" + ("\n"+lab(st,"succ_grade_short") if objective_total<3 else ""))
+        _succ_save(d,st,rec,"grade",record_step=passed); print("\n".join(rows)+("\n"+lab(st,"continuity_unscored",why=grade_error) if judged is None else "")+f"\nZero tool calls: {tool_check}")
         if not score_pass or not passed: sys.exit(1)
         return
     if a.action == "seat":

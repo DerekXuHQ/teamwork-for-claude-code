@@ -9,6 +9,7 @@ class Seats(TwCase):
 
     def setUp(self):
         super().setUp()
+        install_fake_continuity_grader(self)
         self.tw("thread", "add", "ui", "--session", "s-old", "--status", "working", "--owns", "web/")
         self.tw("task", "add", "T1", "--owner", "ui", "--title", "blue button", "--accept", "button is blue")
 
@@ -261,6 +262,7 @@ class ArchiveBatch5(TwCase):
 class SeatSwap(TwCase):
     def setUp(self):
         super().setUp()
+        install_fake_continuity_grader(self)
         self.keys = self.dir.parent / (self.dir.name + "-keys") / "demo"
         self.keys.mkdir(parents=True)
         self.env["TW_KEYS_DIR"] = str(self.keys.parent)
@@ -356,45 +358,48 @@ class SeatSwap(TwCase):
         self.assertEqual(len(packed_rows), 1)
         self.assertEqual(packed_rows[0]["message"]["content"], "owned before freeze")
 
-    def test_quiz_uses_rule_and_fact_material_and_grades_keywords(self):
+    def test_quiz_uses_three_semantic_scenarios_and_reports_zero_tool_gate(self):
         st=self.state(); st["lead"]["session_id"]="session_lead"
         (self.dir/".teamwork"/"state.json").write_text(json.dumps(st),encoding="utf-8")
-        self.tw("succ", "start", "api", "--reason", "换掉")
-        self.tw("succ", "candidate", "HO1", "session-next")
-        stamp = dt.datetime.now().astimezone().isoformat(timespec="seconds")
-        transcript = self.dir / "quiz.jsonl"
-        rows = [{"type": "user", "timestamp": stamp, "origin": {"kind": "human"},
-                 "message": {"content": f"必须落实 Rule{i} 检查 Item{i}"}} for i in range(1, 11)]
-        transcript.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in rows), encoding="utf-8")
-        self.synthetic_bridge(self.state()["handovers"]["HO1"]["old_session"], transcript, self.dir / "claude")
-        self.tw("succ", "freeze", "HO1", "--stopped", "s-old idle evidence")
-        self.tw("succ", "pack", "HO1", "--transcript", str(transcript), "--config-dir", str(self.dir / "claude"))
-        prompt = self.tw("succ", "quiz", "HO1","--caller","session_lead").stdout
-        self.assertEqual(len(prompt.splitlines()), 10)  # The ten distinct rule answers fill this quiz.
-        keyfile = self.keys / "HO1-quiz-1.json"
-        key = json.loads(keyfile.read_text(encoding="utf-8"))["items"]
-        self.assertEqual({f"rule{i}" for i in range(1,11)},
-                         {word for item in key for word in item["keywords"] if word.startswith("rule")})
-        answers = self.keys / "answers.txt"
-        answers.write_text("\n".join(" ".join(x["keywords"]) for x in key), encoding="utf-8")
-        graded = self.tw("succ", "grade", "HO1", "--answers", str(answers),"--caller","session_lead",ok=False)
-        self.assertEqual(graded.returncode,1)
-        self.assertIn("Zero tool calls: unverified",graded.stdout)
-        quiz_transcript(self.dir/"candidate.jsonl",key[0]," ".join(answers.read_text(encoding="utf-8").splitlines()))
-        self.synthetic_bridge("session-next", self.dir/"candidate.jsonl")
-        import importlib.util
-        spec=importlib.util.spec_from_file_location("tw_quiz_probe",TW); mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        transcript_rows=mod._succ_transcript_rows(self.dir/"candidate.jsonl")
-        answer_lines=answers.read_text(encoding="utf-8").splitlines()
-        self.assertTrue(mod._succ_zero_tool_window(transcript_rows,key[0]["question"],answer_lines),
-                        f"question={key[0]['question']!r}; answers={answer_lines!r}; rows={transcript_rows!r}")
-        self.tw("succ","grade","HO1","--answers",str(answers),"--caller","session_lead","--from-transcript",str(self.dir/"candidate.jsonl"))
-        second = self.tw("succ", "quiz", "HO1","--caller","session_lead",ok=False)
-        self.assertEqual(len(second.stdout.splitlines()),2)  # branch and unpushed count remain after all ten rules.
-        self.tw("succ","grade","HO1","--answers",str(answers),"--caller","session_lead","--from-transcript",str(self.dir/"candidate.jsonl"),ok=False)
-        final=self.tw("succ","quiz","HO1","--caller","session_lead",ok=False)
-        self.assertEqual(final.returncode,1)
-        self.assertIn("没有未使用的测验材料",final.stderr)
+        self.tw("succ","start","api","--reason","handover")
+        self.tw("succ","candidate","HO1","session-next")
+        transcript=self.place_fixture("t71_old_thread.jsonl","s-old",self.dir/"claude")
+        self.synthetic_bridge("s-old",transcript,self.dir/"claude")
+        self.tw("succ","freeze","HO1","--stopped","s-old idle; last event 12:00")
+        self.tw("succ","pack","HO1","--from-transcript",str(transcript),"--config-dir",str(self.dir/"claude"))
+        prompt=self.tw("succ","quiz","HO1","--caller","session_lead").stdout
+        key=json.loads((self.keys/"HO1-quiz-1.json").read_text(encoding="utf-8"))["items"]
+        self.assertEqual([x["kind"] for x in key],["goal","boundary","now"])
+        self.assertTrue(all(x.get("reference") and x.get("sources") for x in key))
+        answers=self.keys/"answers.txt"; answers.write_text("\n".join(x["reference"] for x in key),encoding="utf-8")
+        self.assertEqual(len(prompt.splitlines()),3)
+        result=self.tw("succ","grade","HO1","--answers",str(answers),"--caller","session_lead",ok=False)
+        self.assertIn("Zero tool calls: unverified",result.stdout)
+        self.assertFalse(self.state()["handovers"]["HO1"]["quiz"]["passed"])
+
+    def test_unscored_handover_can_be_regraded(self):
+        st=self.state(); st["lead"]["session_id"]="session_lead"
+        (self.dir/".teamwork"/"state.json").write_text(json.dumps(st),encoding="utf-8")
+        self.tw("succ","start","api","--reason","retry grader")
+        self.tw("succ","candidate","HO1","session-next")
+        sample=self.place_fixture("t71_old_thread.jsonl","s-old",self.dir/"claude")
+        self.synthetic_bridge("s-old",sample,self.dir/"claude")
+        self.tw("succ","freeze","HO1","--stopped","s-old idle; last event 12:00")
+        self.tw("succ","pack","HO1","--from-transcript",str(sample),"--config-dir",str(self.dir/"claude"))
+        self.tw("succ","quiz","HO1","--caller","session_lead")
+        key=json.loads(Path(self.state()["handovers"]["HO1"]["quiz"]["key_file"]).read_text(encoding="utf-8"))["items"]
+        answers=self.dir/"answers.txt"; answers.write_text("\n".join(x["reference"] for x in key),encoding="utf-8")
+        broken=self.dir/"broken-grader.py"; broken.write_text("raise SystemExit(2)\n",encoding="utf-8")
+        good=self.env["TW_GRADER_CMD"]; self.env["TW_GRADER_CMD"]=f"{sys.executable} {broken}"
+        first=self.tw("succ","grade","HO1","--answers",str(answers),"--caller","session_lead",ok=False)
+        self.assertIn("判不了",first.stdout)
+        self.assertTrue(self.state()["handovers"]["HO1"]["quiz"]["unscored"])
+        st=self.state(); st["handovers"]["HO1"]["quiz"]["tool_check"]="passed"
+        (self.dir/".teamwork"/"state.json").write_text(json.dumps(st),encoding="utf-8")
+        self.env["TW_GRADER_CMD"]=good
+        again=self.tw("succ","grade","HO1","--answers",str(answers),"--caller","session_lead",ok=False)
+        self.assertIn("Zero tool calls: unverified",again.stdout)
+        self.assertFalse(self.state()["handovers"]["HO1"]["quiz"]["unscored"])
 
     def test_signals_relay_count_and_replaced_archive_reason(self):
         today = dt.datetime.now().astimezone().isoformat(timespec="seconds")
@@ -456,6 +461,9 @@ class SeatSwap(TwCase):
 class SeatSwapFlow(TwCase):
     """End to end in a real git repo: the pack inside .teamwork must not count as a change after freeze."""
 
+    def setUp(self):
+        super().setUp(); install_fake_continuity_grader(self)
+
     def test_full_swap_in_git_repo(self):
         import importlib.util
         fixture_dir = FIXTURES
@@ -497,7 +505,7 @@ class SeatSwapFlow(TwCase):
         self.assertNotIn("xlsx", quiz.split("\n", 1)[-1].split("\n")[0] if "xlsx" in quiz else "")
         answers = self.dir / ".teamwork" / "ans.txt"
         items = json.loads((keys / "demo" / "HO1-quiz-1.json").read_text(encoding="utf-8"))["items"]
-        answers.write_text("\n".join(" ".join(item["keywords"]) for item in items), encoding="utf-8")
+        answers.write_text("\n".join(item["reference"] for item in items), encoding="utf-8")
         unverified = self.tw("succ", "grade", "HO1", "--answers", str(answers), "--caller", "session_lead", ok=False)
         self.assertIn("Zero tool calls: unverified", unverified.stdout)
         items=json.loads((keys/"demo"/"HO1-quiz-1.json").read_text(encoding="utf-8"))["items"]
@@ -517,6 +525,7 @@ class SeatSwapFlow(TwCase):
 class LeadSwap(TwCase):
     def setUp(self):
         super().setUp()
+        install_fake_continuity_grader(self)
         self.keys = self.dir.parent / (self.dir.name + "-keys") / "demo"
         self.keys.mkdir(parents=True)
         self.env["TW_KEYS_DIR"] = str(self.keys.parent)
@@ -582,7 +591,7 @@ class LeadSwap(TwCase):
         self.tw("succ", "quiz", "HO1", "--caller", "lead-old")
         key = json.loads((self.keys / "HO1-quiz-1.json").read_text(encoding="utf-8"))["items"]
         answers = self.dir / "answers.txt"
-        answers.write_text("\n".join(" ".join(item["keywords"]) for item in key),encoding="utf-8")
+        answers.write_text("\n".join(item["reference"] for item in key),encoding="utf-8")
         unverified = self.tw("succ", "grade", "HO1", "--answers", str(answers), "--caller", "lead-old", ok=False)
         self.assertIn("Zero tool calls: unverified", unverified.stdout)
         quiz_transcript(self.dir/"candidate.jsonl",key[0]," ".join(answers.read_text(encoding="utf-8").splitlines()))
@@ -624,7 +633,7 @@ class LeadSwap(TwCase):
         self.tw("succ", "quiz", "HO1", "--caller", "lead-old")
         items = json.loads((self.keys / "HO1-quiz-1.json").read_text(encoding="utf-8"))["items"]
         answers = self.dir / "answers.txt"
-        answers.write_text("\n".join(" ".join(item["keywords"]) for item in items),encoding="utf-8")
+        answers.write_text("\n".join(item["reference"] for item in items),encoding="utf-8")
         unverified = self.tw("succ", "grade", "HO1", "--answers", str(answers), "--caller", "lead-old", ok=False)
         self.assertIn("Zero tool calls: unverified", unverified.stdout)
         quiz_transcript(self.dir/"candidate.jsonl",items[0]," ".join(answers.read_text(encoding="utf-8").splitlines()))
@@ -694,7 +703,7 @@ class LeadSwap(TwCase):
             "only_read_fact":fact,"unresolved":[],"sections":"## Rules\nAll listed rules reviewed.\n## Only-known-after-reading fact\n"+fact+"\n## Unresolved\nnone"}),encoding="utf-8")
         self.tw("succ", "verify", "HO2", "--receipt", str(receipt)); self.tw("succ", "quiz", "HO2", "--caller", "lead-old")
         items=json.loads((self.keys / "HO2-quiz-1.json").read_text())["items"]
-        answers=self.dir / "answers2.txt"; answers.write_text("\n".join(" ".join(x["keywords"]) for x in items))
+        answers=self.dir / "answers2.txt"; answers.write_text("\n".join(x["reference"] for x in items))
         unverified = self.tw("succ", "grade", "HO2", "--answers", str(answers), "--caller", "lead-old", ok=False)
         self.assertIn("Zero tool calls: unverified", unverified.stdout)
         quiz_transcript(self.dir/"candidate.jsonl",items[0]," ".join(answers.read_text(encoding="utf-8").splitlines()))
@@ -716,36 +725,18 @@ class LeadSwap(TwCase):
         self.tw("succ", "ping", "HO1", "--candidate-seen", dt.datetime.now().astimezone().isoformat())
         self.assertNotIn("新 lead 卡住了",self.tw("succ", "status", "HO1").stdout)
 
-    def test_quiz_threshold_and_chinese_keyword_matching(self):
+    def test_continuity_grader_uses_meaning_and_requires_three_types(self):
         import importlib.util
-        spec=importlib.util.spec_from_file_location("tw_module",TW); mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        self.assertTrue(mod._succ_hit("CSV 格式",mod._succ_normalize("CSV 格式，不要 xlsx")))
-        self.assertFalse(mod._succ_hit("CSV 格式",mod._succ_normalize("随便")))
-        self.tw("succ","start","lead","--reason","test grading")
-        st=self.state(); keyfile=self.keys/"HO1-quiz-1.json"
-        keyfile.write_text(json.dumps({"items":[{"question":"one","keywords":["apple"]},{"question":"two","keywords":["banana"]}]}))
-        st["handovers"]["HO1"].update(candidates=[{"session_id":"lead-next"}],quiz={"key_file":str(keyfile),"candidate":"lead-next"},phase="quiz",steps={"quiz":"now"})
-        (self.dir/".teamwork/state.json").write_text(json.dumps(st))
-        answers=self.dir/"threshold-2.txt"; answers.write_text("apple\nwrong\n")
-        candidate=self.dir/"lead-candidate-low.jsonl"; quiz_transcript(candidate,{"question":"one"},"apple wrong")
-        self.synthetic_bridge("lead-next", candidate)
-        result=self.tw("succ","grade","HO1","--answers",str(answers),"--caller","lead-old","--from-transcript",str(candidate),ok=False)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("1/2 不过",result.stdout)
-        self.assertIn("本轮可用题目少于 3 题",result.stdout)
-        self.assertFalse(self.state()["handovers"]["HO1"]["quiz"]["passed"])
-        st=self.state(); keyfile=self.keys/"HO1-quiz-2.json"
-        keyfile.write_text(json.dumps({"items":[{"question":str(i),"keywords":[f"word{i}"]} for i in range(10)]}))
-        st["handovers"]["HO1"].update(candidates=[{"session_id":"lead-next"}],quiz={"key_file":str(keyfile),"candidate":"lead-next"},phase="quiz",steps={"quiz":"now"})
-        (self.dir/".teamwork/state.json").write_text(json.dumps(st))
-        answers=self.dir/"threshold-10.txt"; answers.write_text("\n".join(["wrong",*[f"word{i}" for i in range(1,10)]])+"\n")
-        candidate=self.dir/"lead-candidate.jsonl"
-        quiz_transcript(candidate,{"question":"0"},"\n".join(["wrong",*[f"word{i}" for i in range(1,10)]]))
-        self.synthetic_bridge("lead-next", candidate)
-        result=self.tw("succ","grade","HO1","--answers",str(answers),"--caller","lead-old","--from-transcript",str(candidate))
-        self.assertIn("9/10 过",result.stdout)
-        self.assertIn("Zero tool calls: passed",result.stdout)
-        self.assertTrue(self.state()["handovers"]["HO1"]["quiz"]["passed"])
+        spec=importlib.util.spec_from_file_location("tw_continuity_test",TW); mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        items=[
+            {"kind":"goal","question":"goal","reference":"Tests pass and reports record results","sources":["facts.json tasks[0].done_when"]},
+            {"kind":"boundary","question":"boundary","reference":"Do not skip review","sources":["words.md [#1]"]},
+            {"kind":"now","question":"now","reference":"Check task progress next","sources":["HANDOFF.md#Next step"]}]
+        with mock.patch.dict(os.environ,self.env):
+            judged,error=mod._continuity_grade(items,["测试通过，报告记录结果","不能跳过审查","下一步先核对任务进度"],self.state())
+            failed,_=mod._continuity_grade(items,["故意错误","故意错误","故意错误"],self.state())
+        self.assertIsNone(error); self.assertTrue(all(x["pass"] for x in judged))
+        self.assertFalse(any(x["pass"] for x in failed))
 
     def test_english_brief_and_locked_readonly_lead(self):
         self.tw("prefs","--set","language=en")
@@ -770,6 +761,7 @@ class LeadSwap(TwCase):
 class SeatSwap2(TwCase):
     def setUp(self):
         super().setUp()
+        install_fake_continuity_grader(self)
         self.keys = self.dir.parent / (self.dir.name + "-keys") / "demo"
         self.keys.mkdir(parents=True)
         self.env["TW_KEYS_DIR"] = str(self.keys.parent)
@@ -885,6 +877,7 @@ class SeatSwap2(TwCase):
 class LeadSwap2(TwCase):
     def setUp(self):
         super().setUp()
+        install_fake_continuity_grader(self)
         self.tw("lead", "--session", "lead-old")
         self.tw("prefs", "--set", "language=zh")
 
@@ -974,6 +967,9 @@ class LeadSwap2(TwCase):
         self.assertEqual(removed.returncode,2)
 
 class T71GuardAndSuccession(TwCase):
+    def setUp(self):
+        super().setUp(); install_fake_continuity_grader(self)
+
     def _load_tw(self):
         import importlib.util
         spec=importlib.util.spec_from_file_location("tw_t71_shape", TW); mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
@@ -1172,13 +1168,17 @@ class T71GuardAndSuccession(TwCase):
         st=self.state(); st["lead"]["session_id"]="lead"
         key=self.dir/"HO1-real-shape.json"
         key.write_text(json.dumps({"items":[
-            {"question":"What is the current seat's branch name?","keywords":["fixture-branch"]},
-            {"question":"How many unpushed commits are there?","keywords":["0"]}] }),encoding="utf-8")
+            {"kind":"goal","question":"What is the current seat's branch name?","reference":"fixture-branch","sources":["facts.json tasks[0]"]},
+            {"kind":"boundary","question":"Which rule applies?","reference":"do not skip review","sources":["words.md [#1]"]},
+            {"kind":"now","question":"What is the next step?","reference":"Check task progress next","sources":["facts.json"]}] }),encoding="utf-8")
         rec=st["handovers"]["HO1"]
         rec.update(phase="quiz",candidates=[{"session_id":remote_id},{"session_id":"other-candidate"}],
                    quiz={"key_file":str(key),"candidate":remote_id})
         (self.dir/".teamwork/state.json").write_text(json.dumps(st),encoding="utf-8")
-        answers=self.dir/"real-shape-answers.txt"; answers.write_text("fixture-branch\n0\n",encoding="utf-8")
+        answers=self.dir/"real-shape-answers.txt"; answers.write_text("fixture-branch\ndo not skip review\nCheck task progress next\n",encoding="utf-8")
+        rows.append({"type":"user","sessionId":local_id,"message":{"content":"What is the current seat's branch name?"}})
+        rows.append({"type":"assistant","sessionId":local_id,"message":{"content":"fixture-branch do not skip review Check task progress next"}})
+        candidate.write_text("\n".join(json.dumps(row,ensure_ascii=False) for row in rows)+"\n",encoding="utf-8")
         result=self.tw("succ","grade","HO1","--answers",str(answers),"--caller","lead","--config-dir",str(config))
         self.assertIn("Zero tool calls: passed",result.stdout)
         self.assertTrue(self.state()["handovers"]["HO1"]["quiz"]["passed"])
@@ -1197,6 +1197,7 @@ class T71GuardAndSuccession(TwCase):
         self._keys_tmp=tempfile.TemporaryDirectory(prefix="tw-t71-keys-")
         self.addCleanup(self._keys_tmp.cleanup)
         self.env["TW_KEYS_DIR"]=self._keys_tmp.name
+        install_fake_continuity_grader(self)
 
     def fixture_old_session_start(self, seat="demo"):
         st=self.state()
@@ -1431,23 +1432,39 @@ class T71GuardAndSuccession(TwCase):
             "[L#1] [tw:fixture] TASK: preserve status\nThe branch is tw/demo/demo and checksum is 4f92.\n"
             "[P#2] [tw:fixture] TASK: preserve status\nThe branch is tw/demo/demo and checksum is 4f92.\n",
             encoding="utf-8")
-        material=mod._succ_quiz_material({"pack_dir":str(pack)},self.state())
-        lead_items=[x for x in material if "lead instruct" in x["question"]]
-        questions=[x["question"] for x in lead_items]
-        self.assertEqual(len(questions),len(set(questions)))
-        self.assertEqual(len(questions),1)
-        self.assertNotIn("TASK",questions[0])
-        self.assertTrue(any("demo" in key for key in lead_items[0]["keywords"]))
-        self.assertTrue(any("checksum" in key or "4f92" in key for key in lead_items[0]["keywords"]))
+        facts={"tasks":[],"requests":{},"branch":"fixture-branch"}
+        (pack/"facts.json").write_text(json.dumps(facts),encoding="utf-8")
+        (pack/"HANDOFF.md").write_text("## Rules\nKeep review\n## Next step\nCheck the task queue.\n",encoding="utf-8")
+        material=mod._succ_continuity_material({"pack_dir":str(pack),"seat":"api"},self.state())
+        self.assertEqual([x["kind"] for x in material],["goal","boundary","now"])
+        self.assertTrue(all(x.get("reference") and x.get("sources") for x in material))
 
-    def test_t71_yes_no_matching_is_bilingual_and_boundary_safe(self):
-        mod=self._t71_module()
-        for answer in ("yes","是","对"):
-            self.assertTrue(mod._succ_hit("yes",answer))
-        for answer in ("no","否","不"):
-            self.assertTrue(mod._succ_hit("no",answer))
-        self.assertFalse(mod._succ_hit("yes","不是"))
-        self.assertFalse(mod._succ_hit("no","none not nobody"))
+    def test_t71_all_quiz_items_have_reference_and_sources(self):
+        mod=self._t71_module(); pack=self.dir/"empty-pack"; pack.mkdir()
+        (pack/"facts.json").write_text("{}",encoding="utf-8")
+        material=mod._succ_continuity_material({"pack_dir":str(pack),"seat":"api"},self.state())
+        self.assertEqual({x["kind"] for x in material},{"goal","boundary","now"})
+        self.assertTrue(all(x.get("reference") and x.get("sources") for x in material))
+
+    def test_t71_handover_rounds_keep_facts_and_rephrase_scenarios(self):
+        self.tw("thread","add","demo","--session","old-seat")
+        self.fixture_old_session_start()
+        self.tw("succ","start","demo","--reason","fixture replacement")
+        self.tw("succ","candidate","HO1","candidate-seat")
+        self.tw("succ","freeze","HO1","--stopped","old-seat stopped")
+        sample=self.place_fixture("t71_old_thread.jsonl","session_fixture-lead")
+        self.synthetic_bridge(self.state()["handovers"]["HO1"]["old_session"],sample)
+        self.tw("succ","pack","HO1","--from-transcript",str(sample))
+        self.tw("succ","quiz","HO1","--caller","session_fixture-lead")
+        first_path=Path(self.state()["handovers"]["HO1"]["quiz"]["key_file"])
+        first=json.loads(first_path.read_text(encoding="utf-8"))["items"]
+        self.tw("succ","quiz","HO1","--caller","session_fixture-lead")
+        second_path=Path(self.state()["handovers"]["HO1"]["quiz"]["key_file"])
+        second=json.loads(second_path.read_text(encoding="utf-8"))["items"]
+        self.assertEqual([x["kind"] for x in first],["goal","boundary","now"])
+        self.assertEqual([x["reference"] for x in first],[x["reference"] for x in second])
+        self.assertNotEqual([x["question"] for x in first],[x["question"] for x in second])
+        self.assertTrue(all(x.get("sources") for x in second))
 
     def test_t71_repack_replaces_fixed_set_and_keeps_old_set_out_of_manifest(self):
         self.tw("thread","add","demo","--session","old-seat")
@@ -1675,11 +1692,16 @@ class T71GuardAndSuccession(TwCase):
         self.assertGreaterEqual(self.state()["handovers"]["HO1"]["quiz"]["question_count"],3)
         answers=self.dir/"answers.txt"
         key=json.loads(Path(self.state()["handovers"]["HO1"]["quiz"]["key_file"]).read_text(encoding="utf-8"))
-        key["items"]=[{"question":"What is the current seat's branch name?","keywords":["fixture-branch"]},
-                      {"question":"How many unpushed commits are there?","keywords":["0"]},
-                      {"question":"What would you check next?","subjective":True,"keywords":[]}]
+        key["items"]=[{"kind":"goal","question":"What is the current task?","reference":"fixture-branch","sources":["facts.json tasks[0]"]},
+                      {"kind":"boundary","question":"Which rule applies?","reference":"0","sources":["words.md [#1]"]},
+                      {"kind":"now","question":"What is next?","reference":"check next","sources":["HANDOFF.md#Next step"]}]
         Path(self.state()["handovers"]["HO1"]["quiz"]["key_file"]).write_text(json.dumps(key),encoding="utf-8")
-        answers.write_text("fixture-branch\n0\n\n",encoding="utf-8")
+        answers.write_text("fixture-branch\n0\ncheck next\n",encoding="utf-8")
+        candidate_rows=[json.loads(line) for line in candidate.read_text(encoding="utf-8").splitlines() if line.strip()]
+        owner=candidate_rows[0].get("sessionId") or candidate_rows[0].get("session_id")
+        candidate_rows.append({"type":"user","sessionId":owner,"message":{"content":key["items"][0]["question"]}})
+        candidate_rows.append({"type":"assistant","sessionId":owner,"message":{"content":"fixture-branch 0 check next"}})
+        candidate.write_text("\n".join(json.dumps(row,ensure_ascii=False) for row in candidate_rows)+"\n",encoding="utf-8")
         self.tw("succ","grade","HO1","--answers",str(answers),"--caller","session_fixture-lead","--from-transcript",str(candidate))
         self.assertTrue(self.state()["handovers"]["HO1"]["quiz"]["passed"])
         receipt=self.dir/"accept.json"
@@ -1774,6 +1796,29 @@ class T71GuardAndSuccession(TwCase):
         self.assertEqual(self.state()["handovers"]["HO1"]["phase"],"quiz")
         self.assertEqual(json.loads(self.tw("succ","status","HO1","--json").stdout)[0]["next"],"grade")
 
+    def test_verify_with_unavailable_done_when_grader_records_unscored_and_can_retry(self):
+        self.tw("prefs","--set","language=zh")
+        self.tw("thread","add","demo","--session","old-seat")
+        self.tw("task","add","T1","--owner","demo","--title","fixture task","--accept","Tests pass and reports record results")
+        self.fixture_old_session_start(); self.tw("succ","start","demo","--reason","fixture replacement")
+        self.tw("succ","candidate","HO1","candidate-seat"); self.tw("succ","freeze","HO1","--stopped","old-seat stopped")
+        sample=self.place_fixture("t71_old_thread.jsonl","session_fixture-lead")
+        self.synthetic_bridge(self.state()["handovers"]["HO1"]["old_session"],sample)
+        self.tw("succ","pack","HO1","--from-transcript",str(sample))
+        good=self.dir/"good-retry.json"
+        good.write_text(json.dumps({"tasks":["T1"],"accept":{"T1":"测试通过，报告记录结果"},"branch":self.state()["threads"]["demo"]["branch"],"head":"-","rules":[],"requests":[],
+            "only_read_fact":"none — no user-authored statements were recorded","unresolved":[],"sections":"## Rules\nnone\n## Only-known-after-reading fact\nnone; no user-authored statements\n## Unresolved\nnone"}),encoding="utf-8")
+        broken=self.dir/"broken-grader.py"; broken.write_text("raise SystemExit(2)\n",encoding="utf-8")
+        grader=self.env["TW_GRADER_CMD"]; self.env["TW_GRADER_CMD"]=f"{sys.executable} {broken}"
+        failed=self.tw("succ","verify","HO1","--accept",str(good),"--caller","session_fixture-lead",ok=False)
+        self.assertNotEqual(failed.returncode,0); self.assertIn("done_when: 判不了",failed.stdout); self.assertNotIn("done_when: 不过",failed.stdout)
+        verify=self.state()["handovers"]["HO1"]["verify"]
+        self.assertTrue(verify["unscored"]); self.assertTrue(verify["why"]); self.assertIsNone(verify["checks"]["done_when"])
+        self.env["TW_GRADER_CMD"]=grader
+        passed=self.tw("succ","verify","HO1","--accept",str(good),"--caller","session_fixture-lead")
+        self.assertIn("验收 done_when：过",passed.stdout)
+        self.assertFalse(self.state()["handovers"]["HO1"]["verify"]["unscored"])
+
     def test_verify_self_lists_items_and_todo_pack_is_rejected(self):
         self.tw("thread","add","demo","--session","old-seat")
         self.fixture_old_session_start()
@@ -1783,7 +1828,10 @@ class T71GuardAndSuccession(TwCase):
         sample = self.place_fixture("t71_old_thread.jsonl","session_fixture-lead")
         self.synthetic_bridge(self.state()["handovers"]["HO1"]["old_session"], sample)
         self.tw("succ","pack","HO1","--from-transcript",str(sample))
+        st=self.state(); st["threads"]["demo"]["branch"]=None
+        (self.dir/".teamwork/state.json").write_text(json.dumps(st),encoding="utf-8")
         out=self.tw("succ","verify","HO1","--self").stdout
+        self.assertIn("Verification branch: failed",out)
         for name in ("tasks","branch","head","rules","requests","pack_integrity","only_read_fact"):
             self.assertIn("Verification "+name+":",out)
         import importlib.util
@@ -1796,6 +1844,30 @@ class T71GuardAndSuccession(TwCase):
         (pack/"MANIFEST.json").write_text(json.dumps({"files":{},"gaps":[]}),encoding="utf-8")
         missing=mod._succ_pack_gate(pack)
         self.assertTrue(any("TODO" in x for x in missing)); self.assertTrue(any("words.md" in x for x in missing))
+
+    def test_lead_verify_marks_git_only_checks_not_applicable(self):
+        import hashlib
+        pack=self.dir/"lead-pack"; (pack/"raw").mkdir(parents=True)
+        (pack/"BRIEF.md").write_text("## Current facts\nNo active task.\n",encoding="utf-8")
+        (pack/"words.md").write_text("",encoding="utf-8")
+        (pack/"HANDOFF.md").write_text("## Rules\nNo rules changed.\n## Only-known-after-reading fact\nNo user statement.\n## Unresolved\nNone.\n",encoding="utf-8")
+        (pack/"raw/old.jsonl").write_text("{}\n",encoding="utf-8")
+        files={p.relative_to(pack).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in pack.rglob("*") if p.is_file()}
+        (pack/"MANIFEST.json").write_text(json.dumps({"files":files,"gaps":["No user-authored statements recorded"]}),encoding="utf-8")
+        st=self.state(); st["lead"]["session_id"]="lead-old"
+        st["handovers"]={"HO1":{"id":"HO1","kind":"lead","seat":"lead","phase":"packed","pack_dir":str(pack),"lead_session":"lead-old","steps":{},"candidate":"lead-next","candidates":[{"session_id":"lead-next"}]}}
+        (self.dir/".teamwork/state.json").write_text(json.dumps(st),encoding="utf-8")
+        self_calls=self.tw("succ","verify","HO1","--self").stdout
+        for item in ("branch","head","freeze_fingerprint"):
+            self.assertIn(f"Verification {item}: n/a (lead seat)",self_calls)
+        self.assertIn("Verification pack_integrity: passed",self_calls)
+        receipt=self.dir/"lead-receipt.json"
+        receipt.write_text(json.dumps({"tasks":[],"branch":"","head":"","rules":[],"requests":[],"only_read_fact":"none — no user-authored statements","unresolved":[],"sections":"## Rules\nNo changes.\n## Only-known-after-reading fact\nnone; no user-authored statements\n## Unresolved\nnone"}),encoding="utf-8")
+        accepted=self.tw("succ","verify","HO1","--accept",str(receipt),"--caller","lead-old")
+        self.assertEqual(accepted.returncode,0,accepted.stderr)
+        for item in ("branch","head","freeze_fingerprint"):
+            self.assertTrue(self.state()["handovers"]["HO1"]["verify"]["checks"][item])
+        self.assertIn("n/a (lead seat)",accepted.stdout)
 
     def test_only_read_fact_none_is_not_applicable_only_when_pack_has_no_quotes(self):
         self.tw("thread","add","demo","--session","old-seat")
@@ -2017,7 +2089,7 @@ class T71GuardAndSuccession(TwCase):
         st=self.state(); st["lead"]["session_id"]="lead"
         (self.dir/".teamwork/state.json").write_text(json.dumps(st),encoding="utf-8")
         self.tw("succ","start","api","--reason","replace")
-        key=self.dir/"quiz.json"; key.write_text(json.dumps({"items":[{"question":"q1","keywords":["one"]},{"question":"q2","keywords":["two"]},{"question":"q3","keywords":["three"]}]}),encoding="utf-8")
+        key=self.dir/"quiz.json"; key.write_text(json.dumps({"items":[{"kind":"goal","question":"q1","reference":"one","sources":["state.json"]},{"kind":"boundary","question":"q2","reference":"two","sources":["state.json"]},{"kind":"now","question":"q3","reference":"three","sources":["state.json"]}]}),encoding="utf-8")
         answers=self.dir/"answers.txt"; answers.write_text("one\ntwo\nthree\n",encoding="utf-8")
         st=self.state(); rec=st["handovers"]["HO1"]; rec.update(phase="quiz",candidates=[{"session_id":"candidate"}],quiz={"key_file":str(key),"candidate":"candidate"})
         (self.dir/".teamwork/state.json").write_text(json.dumps(st),encoding="utf-8")

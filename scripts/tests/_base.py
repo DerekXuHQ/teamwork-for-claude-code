@@ -23,6 +23,37 @@ def quiz_transcript(path, item, answer):
     Path(path).write_text("\n".join(json.dumps(x,ensure_ascii=False) for x in rows)+"\n",encoding="utf-8")
 
 
+def install_fake_continuity_grader(case):
+    """Inject the semantic grader used by continuity tests; it never calls a model."""
+    grader=getattr(case,"dir",getattr(case,"tmp",Path.cwd()))/"fake-continuity-grader.py"
+    grader.write_text('''import json,sys,unicodedata
+text=sys.stdin.read(); payload=json.loads(text[text.rfind("\\n{")+1:])
+items=payload.get("items",[])
+synonyms={"review":("审查",),"tests pass and reports record results":("测试通过，报告记录结果",),"every change must pass tests and record results in the report":("测试通过、报告记录",),"check task progress next":("下一步先核对任务进度",),"fix delivery issue":("修复送达问题",),"兼容性保留":("用 2.5 版保留兼容",),"中文":("Chinese",)}
+def norm(value): return unicodedata.normalize("NFKC",str(value)).casefold()
+def substantial(answer,reference):
+ answer=norm(answer); reference=norm(reference)
+ if not answer.strip() or not reference.strip(): return False
+ if reference in answer: return True
+ tokens=[x for x in reference.replace(";"," ").replace(","," ").split() if len(x)>2]
+ if tokens and len(set(tokens)&set(answer.replace(";"," ").replace(","," ").split()))/len(set(tokens))>=0.5: return True
+ compact_ref="".join(x for x in reference if x.isalnum())
+ compact_answer="".join(x for x in answer if x.isalnum())
+ if len(compact_ref)>=6:
+  grams={compact_ref[i:i+2] for i in range(len(compact_ref)-1)}
+  answer_grams={compact_answer[i:i+2] for i in range(len(compact_answer)-1)}
+  if len(grams&answer_grams)/len(grams)>=0.5: return True
+ return any(key in reference and any(norm(alt) in answer for alt in alts) for key,alts in synonyms.items())
+for i,item in enumerate(items,1):
+ answer=item.get("answer","")
+ bad=any(word in norm(answer) for word in ("故意错误","wrong answer"))
+ ok=substantial(answer,item.get("reference","")) and not bad
+ source=(item.get("sources") or ["state.json"])[0]
+ print(json.dumps({"n":i,"pass":ok,"why":"语义与参考事实一致" if ok else "缺少正确的关键事实","evidence":source},ensure_ascii=False))
+''',encoding="utf-8")
+    case.env["TW_GRADER_CMD"]=f"{sys.executable} {grader}"
+
+
 def clean_task_fixture(text):
     """Complete a TASK fixture whose test is focused on checks other than existing material."""
     if not re.search(r"(?im)^\s*(?:\[tw:[^\]]+\]\s*)?TASK\b", text):
@@ -100,6 +131,7 @@ class TwCase(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self._tmp.name)
         self.env = {k: v for k, v in os.environ.items() if k != "TEAMWORK_DIR"}
+        install_fake_continuity_grader(self)
         guard_dir = self.dir / "guard-log"
         guard_dir.mkdir()
         self.env["TW_GUARD_LOG"] = str(guard_dir / "guard-errors.jsonl")

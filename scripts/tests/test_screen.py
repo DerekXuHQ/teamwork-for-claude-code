@@ -128,6 +128,40 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         self.assertNotIn("pending_answer",state["signals"]["lead"]["quizzes"]["HQ1"])
         self.assertNotIn("判不了",tw._compact_label(state,"lead"))
 
+    def run_quiz(self,answer,broken=False):
+        env=self.env
+        if broken:
+            b=self.tmp/"broken-grader.py"; b.write_text("raise SystemExit(2)\n"); env={**env,"TW_GRADER_CMD":f"{sys.executable} {b}"}
+        return subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"signals","quiz","HQ1","lead","--answers",answer],cwd=self.project,env=env,text=True,capture_output=True)
+    def run_ready(self):
+        r=subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"ready"],cwd=self.project,env=self.env,text=True,capture_output=True)
+        self.assertEqual(r.returncode,0,r.stderr); return self.state()
+
+    def test_stored_answer_is_regraded_by_ready_with_no_transcript_at_all(self):
+        session=self.setup_compaction(); self.hook(session)  # no record: the seat's transcript is not on this machine
+        good="\n".join(f"{i+1}. {v}" for i,v in enumerate(self.answer_values()))
+        self.assertEqual(self.run_quiz(good,broken=True).returncode,0)
+        state=self.run_ready(); check=state["signals"]["lead"]["compact_check"]
+        self.assertTrue(check["answered"]); self.assertTrue(check["passed"])
+        self.assertNotIn("pending_answer",state["signals"]["lead"]["quizzes"]["HQ1"])
+
+    def test_ready_regrade_of_a_second_wrong_answer_turns_the_seat_red(self):
+        session=self.setup_compaction(); self.hook(session); self.record_read(session)
+        wrong="1. 故意错误；2. 故意错误；3. 故意错误；4. 故意错误"
+        self.run_quiz(wrong); self.assertNotEqual(self.state()["signals"]["lead"].get("color"),"red")
+        self.run_quiz(wrong,broken=True)
+        sig=self.run_ready()["signals"]["lead"]
+        self.assertEqual(sig["quizzes"]["HQ1"]["attempts"],2); self.assertEqual(sig.get("color"),"red")
+        self.assertTrue(any(x.get("kind")=="quiz_red" and x.get("id")=="HQ1" for x in sig.get("sticky",[])))
+
+    def test_stored_command_answer_wins_over_an_older_transcript_marker(self):
+        session=self.setup_compaction(); self.hook(session)
+        base=dt.datetime.fromisoformat(self.env["TW_NOW"])
+        self.record(session,[{"type":"assistant","timestamp":(base+dt.timedelta(seconds=5)).isoformat(),"message":{"content":"[quiz HQ1] 1. 故意错误；2. 故意错误；3. 故意错误；4. 故意错误"}}])
+        good="\n".join(f"{i+1}. {v}" for i,v in enumerate(self.answer_values()))
+        self.run_quiz(good,broken=True)
+        self.assertTrue(self.run_ready()["signals"]["lead"]["compact_check"]["passed"])
+
     def test_missing_quiz_key_fails_without_output_or_ledger_change(self):
         session=self.setup_compaction(); self.hook(session); self.record_read(session)
         answer="\n".join(f"{i+1}. {v}" for i,v in enumerate(self.answer_values()))
@@ -138,7 +172,7 @@ class T87QuietQuiz(T80Helpers, unittest.TestCase):
         (self.project/".teamwork"/"state.json").write_text(json.dumps(before,ensure_ascii=False),encoding="utf-8")
         (self.keys/"demo"/"lead-HQ1.json").unlink()
         missing=subprocess.run(cmd,cwd=self.project,env=self.env,text=True,capture_output=True)
-        self.assertNotEqual(missing.returncode,0); self.assertEqual(missing.stdout,""); self.assertIn("找不到答案文件",missing.stderr)
+        self.assertNotEqual(missing.returncode,0); self.assertEqual(missing.stdout,""); self.assertIn("找不到答案文件",missing.stderr); self.assertNotIn(str(self.keys),missing.stderr)
         self.assertEqual(self.state(),before)
         ready=subprocess.run([sys.executable,str(TW.resolve()),"-C",str(self.project),"ready"],cwd=self.project,env=self.env,text=True,capture_output=True)
         self.assertEqual(ready.returncode,0,ready.stderr); self.assertEqual(self.state(),before)

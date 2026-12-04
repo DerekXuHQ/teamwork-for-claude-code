@@ -8660,10 +8660,10 @@ def _compact_sweep(d,st):
         if not checked: continue
         stored=(st.get("signals",{}).get(seat,{}).get("quizzes",{}).get(qid,{}) or {}).get("pending_answer","")
         scored,_=_signals_quiz_grade_text(d,load(d),qid,seat,answer,quick=True,expect_pending=stored)
-        if scored is None: continue
-        passed=bool(scored)
         grade_rec=((load(d).get("signals",{}).get(seat) or {}).get("quizzes",{}).get(qid) or {})
-        unscored=bool(grade_rec.get("unscored"))
+        if scored is None and not grade_rec.get("passed"): continue  # a newer answer is waiting: leave it
+        passed=bool(scored) or scored is None  # None here: the quiz already passed, that pass stands
+        unscored=not passed and bool(grade_rec.get("unscored"))
         item={"quiz":qid,"answered":checked and not unscored,"passed":bool(passed),"unscored":unscored,"reread":bool(reread),"count":rec.get("count",1),"at":now()}
         def patch(current,latest):
             current=current or {}; current["compact_check"]=item; return current

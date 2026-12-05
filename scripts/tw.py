@@ -14486,14 +14486,18 @@ def cmd_rebuild(a):
 
 def find_projects(root, deadline=None):
     root = Path(root).expanduser().resolve()
-    hits = set()
-    for pat in (".teamwork/state.json", "*/.teamwork/state.json", "*/*/.teamwork/state.json"):
-        try:
-            for match in root.glob(pat):
-                if deadline is not None and time.monotonic() >= deadline: return sorted(hits)
-                hits.add(match.parent.parent)
-        except FileNotFoundError:  # Python 3.9 can surface a concurrent temp-dir removal from Path.glob.
-            continue
+    hits, level = set(), [root]
+    for depth in range(3):  # root, root/*, root/*/* (no hidden folders), as the old glob did
+        below = []
+        for folder in level:
+            if deadline is not None and time.monotonic() >= deadline: return sorted(hits)
+            if (folder / ".teamwork" / "state.json").exists(): hits.add(folder)
+            if depth == 2: continue
+            try:  # one folder vanishing or unreadable skips only that folder (3.9's Path.glob raised instead)
+                with os.scandir(folder) as entries:
+                    below += [Path(e.path) for e in entries if not e.name.startswith(".") and e.is_dir()]
+            except OSError: pass
+        level = below
     return sorted(hits)
 
 

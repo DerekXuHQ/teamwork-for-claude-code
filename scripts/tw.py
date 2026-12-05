@@ -12883,10 +12883,6 @@ def _pack_session(d, st, hid, rec, a):
     """Extract a handover pack for rec["old_session"] from its record into .teamwork/private/handover/<hid>-<seat>/ (T58 J11).
     Shared by `succ pack` and the archive handover (J2). Returns (pack dir, gaps, files written)."""
     base=d.parent/".teamwork"/"private"/"handover"/f"{hid}-{rec['seat']}"; base.mkdir(parents=True,exist_ok=True)
-    old_files=[p for p in base.iterdir() if p.name!="superseded"]
-    if old_files:  # a re-pack replaces the whole set; the old one is kept aside, never mixed with the new names
-        aside=base/"superseded"/now().replace(":","").replace("+","p"); aside.mkdir(parents=True,exist_ok=True)
-        for p in old_files: p.rename(aside/p.name)
     gaps=[]; rows=[]; paths=[]
     searched_dirs=[]
     for path in a.transcript or []:
@@ -12909,7 +12905,9 @@ def _pack_session(d, st, hid, rec, a):
     for p in paths:
         try:
             found=_succ_transcript_rows(p, rec.get("old_session"), cfg)
-            child_record=bool(re.search(SUBAGENT_ID_RE, p.stem))
+            # Only a real Agent-tool record is a child: <session>/subagents/agent-*.jsonl. A main record's name is
+            # a UUID, which can contain a subagent-shaped run such as "a4376a628" and must never be skipped for it.
+            child_record="subagents" in p.parts or p.stem.startswith("agent-")
             answer_reference=_succ_answer_path(st,p.as_posix()) or any(_succ_answer_path(st,json.dumps(row,ensure_ascii=False)) for row in found)
             if child_record and answer_reference:
                 skipped_answer_files += 1
@@ -12921,6 +12919,10 @@ def _pack_session(d, st, hid, rec, a):
         except (OSError,ValueError): gaps.append(lab(st,"succ_unreadable_transcript",path=p))
     if skipped_answer_files: gaps.append(lab(st,"succ_skipped_answers",n=skipped_answer_files))
     if a.transcript and not rows: sys.exit("pack transcript contains zero readable records; unverified")
+    old_files=[p for p in base.iterdir() if p.name!="superseded"]
+    if old_files:  # a re-pack replaces the whole set; the old one is kept aside (only once the new one can be built)
+        aside=base/"superseded"/now().replace(":","").replace("+","p"); aside.mkdir(parents=True,exist_ok=True)
+        for p in old_files: p.rename(aside/p.name)
     if not rows and not a.transcript:
         dirs = ", ".join(searched_dirs) or "-"
         gaps.append(f"Transcript extraction failed: no readable source rows were available; {lab(st, 'succ_no_transcript', dirs=dirs)}")

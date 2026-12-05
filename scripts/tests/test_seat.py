@@ -2291,6 +2291,44 @@ class DesktopSessions(TwCase):
         self.assertIn("Zero tool calls: unverified", out.stdout)
         self.assertFalse(self.state()["handovers"]["HO1"]["quiz"]["passed"])
 
+    def _old_desktop_lead_pack(self):
+        """An old seat holder on the desktop app whose CLI id ends in a+8 hex (…-1cca4376a628) and who ran quiz/grade."""
+        old = "local_00000000-0000-4000-8000-0000000000e1"; cli = "00000000-0000-4000-8000-1cca4376a628"
+        (self.desk / f"{old}.json").write_text(json.dumps({"recordKind": "ccd", "sessionId": old, "cliSessionId": cli,
+                                                           "lastAssistantCliSessionId": cli}), encoding="utf-8")
+        self.tw("thread", "add", "api", "--session", old)
+        st = self.state(); st["threads"]["api"]["sessions"][0]["from"] = "2025-12-01T00:00:00-05:00"
+        (self.dir / ".teamwork/state.json").write_text(json.dumps(st), encoding="utf-8")
+        self.tw("succ", "start", "api", "--reason", "replace")
+        self.tw("succ", "candidate", "HO1", self.DESKTOP)
+        stamp = "2025-12-02T12:00:00-05:00"
+        rows = [{"type": "user", "sessionId": cli, "timestamp": stamp, "origin": {"kind": "human"}, "message": {"role": "user", "content": "keep every lesson offline-first"}},
+                {"type": "assistant", "sessionId": cli, "timestamp": stamp, "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": "tw.py succ grade HO1 --answers /tmp/HO1-quiz-r2.txt"}}]}},
+                {"type": "user", "sessionId": cli, "timestamp": stamp, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "b1", "content": "ok"}]}}]
+        transcript = self.project / f"{cli}.jsonl"
+        transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        self.env["TW_DESKTOP_SESSIONS_DIR"] = str(self.desk.parent.parent)
+        self.tw("succ", "freeze", "HO1", "--stopped", f"{old} idle; last event 12:00")
+        return transcript
+
+    def test_pack_reads_a_desktop_main_record_whose_uuid_looks_like_a_subagent_id(self):
+        transcript = self._old_desktop_lead_pack()
+        for extra in ([], ["--transcript", str(transcript)]):
+            out = self.tw("succ", "pack", "HO1", *extra, "--config-dir", str(self.config)).stdout
+            pack = Path(out.split(" · ")[0]).parent
+            self.assertIn("keep every lesson offline-first", (pack / "words.md").read_text(encoding="utf-8"), extra)
+
+    def test_failed_pack_leaves_the_existing_pack_in_place(self):
+        transcript = self._old_desktop_lead_pack()
+        out = self.tw("succ", "pack", "HO1", "--transcript", str(transcript), "--config-dir", str(self.config)).stdout
+        pack = Path(out.split(" · ")[0]).parent
+        before = sorted(p.name for p in pack.iterdir())
+        empty = self.dir / "empty.jsonl"; empty.write_text("")
+        self.tw("succ", "pack", "HO1", "--transcript", str(empty), "--config-dir", str(self.config), ok=False)
+        self.assertEqual(sorted(p.name for p in pack.iterdir()), before)
+        self.assertIn("keep every lesson offline-first", (pack / "words.md").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

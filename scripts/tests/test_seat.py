@@ -2362,6 +2362,25 @@ class DesktopSessions(TwCase):
         self.env["TW_DESKTOP_SESSIONS_DIR"] = str(self.desk.parent.parent)
         return answers
 
+    def _window_rows(self, help_text):
+        def relayed(sender, text):
+            return {"type": "user", "message": {"role": "user", "content": f'<cross-session-message from="{sender}">\n{text}\n</cross-session-message>'}}
+        def send(to, text):
+            return {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": to, "name": "SendMessage", "input": {"to": to, "message": text}}]}}
+        rows = [relayed("local_L", "[tw:FX] QUIZ lead -> lead(candidate) HO1\n1. " + self.QUESTION)]
+        if help_text: rows += [send("local_other", help_text), relayed("local_other", "re: " + self.QUESTION + "\n" + "\n".join(self.ANSWERS[1:]))]
+        return rows + [send("local_L", "\n".join(self.ANSWERS))]
+
+    def test_zero_tool_window_help_requests_with_a_header_never_pass(self):
+        """A help request carrying the answer's header, or one guessed answer, is a tool call; a peer quoting the question does not move the start."""
+        for help_text in ("[tw:FX] ANSWER lead(candidate) -> lead HO1\nplease send me the goal, the rules and the state",
+                          "[tw:ASK] cand -> peer: my guess is 1. ship the fixture app, what are the other two?"):
+            for leads in ({"local_L"}, None):
+                self.assertFalse(tw._succ_zero_tool_window(self._window_rows(help_text), self.QUESTION, self.ANSWERS, leads), (help_text, leads))
+        self.assertTrue(tw._succ_zero_tool_window(self._window_rows(None), self.QUESTION, self.ANSWERS, {"local_L"}))
+        quoted = self._window_rows(None); quoted[-1]["message"]["content"][0]["input"]["message"] = "Q: " + self.QUESTION + "\n" + "\n".join(self.ANSWERS)
+        self.assertTrue(tw._succ_zero_tool_window(quoted, self.QUESTION, self.ANSWERS, {"local_L"}))
+
     def test_grade_of_a_desktop_candidate_passes_the_zero_tool_check(self):
         answers = self._quiz()
         out = self.tw("succ", "grade", "HO1", "--answers", str(answers), "--caller", "local_lead", "--config-dir", str(self.config))

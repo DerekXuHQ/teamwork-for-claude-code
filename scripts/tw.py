@@ -12831,8 +12831,10 @@ def _succ_transcript_rows(path, expected_session=None, config_dirs=None):
 SEND_TOOLS = ("mcp__claude-code-remote__send_message", "send_message", "SendMessage", "mcp__ccd_session_mgmt__send_message")
 
 
-def _succ_zero_tool_window(rows, question, answer_lines):
+def _succ_zero_tool_window(rows, question, answer_lines, lead_ids=None):
+    # Window: from the last time the question came from the lead or was typed by the user (when no relayed copy names a known lead, only the first relayed copy counts) to the first row that holds every answer line; any other tool call inside it fails.
     answer_tokens=list(dict.fromkeys(x.strip() for x in answer_lines if x.strip()))
+    body_tokens=[t for t in answer_tokens if not t.startswith("[tw:")]  # a message header is no answer
     # api-request rows are the platform's copy of what it sent the model, not new dialogue or new calls.
     rows=[row for row in rows if not str(row.get("type") or "").startswith("api-request")]
     def text(row):
@@ -12848,14 +12850,20 @@ def _succ_zero_tool_window(rows, question, answer_lines):
     def _succ_answer_send(block, tokens):
         if block.get("name") not in SEND_TOOLS or not tokens: return False
         inp=block.get("input") or {}
-        values=[str(inp.get(field, "")) for field in ("message","content","text")]
-        return any(all(token in value for token in tokens) or
-                   ("[tw:" in value and any(token in value for token in tokens)) for value in values)
-    qidx=next((i for i,row in enumerate(rows)
-               if question and row.get("type") in (None,"user")
-               and (row.get("type")=="user" or (row.get("message") or {}).get("role") in (None,"user"))
-               and _row_role(row)!="tool_result"
-               and question in text(row)),None)
+        return bool(body_tokens) and any(all(token in str(inp.get(field, "")) for token in body_tokens) for field in ("message","content","text"))
+    def asked(row):
+        """"user" (typed here, or a legacy unlabeled row), "lead", "relayed" (another sender) or None."""
+        if not question or row.get("type") not in (None,"user") or question not in text(row): return None
+        if row.get("type") is None and (row.get("message") or {}).get("role") not in (None,"user"): return None
+        origin=row.get("origin") if isinstance(row.get("origin"),dict) else {}
+        sender=re.search(r'<cross-session-message from(?:-session)?="([^"]+)"',_row_text(row))
+        sender=sender.group(1) if sender else origin.get("from")
+        if sender: return "lead" if sender in (lead_ids or ()) else "relayed"
+        return "user" if _row_role(row)=="user" or row.get("type") is None else None
+    kinds=[asked(row) for row in rows]
+    starts=[i for i,k in enumerate(kinds) if k in ("user","lead")]
+    if "lead" not in kinds: starts+=[i for i,k in enumerate(kinds) if k=="relayed"][:1]  # lead unknown: a later relayed copy (a peer quoting it) never moves the start
+    qidx=max(starts) if starts else None
     if qidx is None: return False
     seen=set(); aidx=None
     for i in range(qidx+1,len(rows)):
@@ -13582,7 +13590,10 @@ def cmd_succ(a):
         paths=[a.from_transcript] if a.from_transcript else _find_transcripts(a.candidate,cfg)
         parsed=[_succ_transcript_rows(p,a.candidate,cfg) for p in paths]
         transcript_rows=[row for group in parsed for row in group]
-        no_tools=_succ_zero_tool_window(transcript_rows,items[0]["question"] if items else "",answers)
+        leads={x for x in (a.caller,rec.get("lead_session"),(st.get("lead") or {}).get("session_id")) if x}
+        for x in list(leads):  # a desktop lead is named by its local_ id or by its Remote Control session_ id
+            for r in _desktop_records(x): leads |= {str(v) for v in [r.get("sessionId"),*(r.get("bridgeSessionIds") or [])] if v}
+        no_tools=_succ_zero_tool_window(transcript_rows,items[0]["question"] if items else "",answers,leads)
         tool_check="passed" if no_tools else "unverified"
         passed=score_pass and no_tools and bool(a.caller)
         rec["quiz"].update(score=sum(int(x["pass"]) for x in judged) if judged else None,objective_total=len(items),passed=passed,unscored=judged is None,why=grade_error,graded_at=now(),candidate=a.candidate,zero_tool_calls=no_tools,tool_check=tool_check,grade_details=judged)

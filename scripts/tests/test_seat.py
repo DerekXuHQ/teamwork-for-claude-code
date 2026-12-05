@@ -2249,6 +2249,23 @@ class DesktopSessions(TwCase):
         (self.desk / f"{self.DESKTOP}.json").write_text(json.dumps(rec), encoding="utf-8")
         self.assertEqual(self.mod._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)]), [])
 
+    def test_desktop_record_ignores_forked_cli_session_id(self):
+        record = {"cliSessionId": self.CLI, "forkedFromCliSessionId": "00000000-0000-4000-8000-0000000000c2"}
+        self.assertEqual(self.mod._desktop_record_cli_ids(record), {self.CLI})
+
+    def test_bridge_session_id_wins_over_desktop_local_id(self):
+        record = json.loads((self.desk / f"{self.DESKTOP}.json").read_text(encoding="utf-8"))
+        record["bridgeSessionIds"] = ["session_X"]
+        (self.desk / f"{self.DESKTOP}.json").write_text(json.dumps(record), encoding="utf-8")
+        (self.config / "bridge-transcript-cse_X.jsonl").write_text(json.dumps({"session_id": self.CLI}) + "\n", encoding="utf-8")
+        self.assertEqual(self.mod._succ_bridge_remote(self.CLI, [str(self.config)]), "session_X")
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.config)}):
+            self.assertEqual(self.mod._archive_guard_caller(self.CLI), "session_X")
+
+    def test_ancestor_named_subagents_does_not_mark_main_record_as_child(self):
+        path = self.dir / "subagents" / "nested" / "main.jsonl"
+        self.assertEqual(self.mod._primary_transcript_paths([path]), [path])
+
     def test_sendmessage_answer_counts_as_the_answer_not_as_a_tool_call(self):
         tw = self.mod
         rows = tw._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)])
@@ -2256,6 +2273,25 @@ class DesktopSessions(TwCase):
         self._with_tool_between()
         rows = tw._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)])
         self.assertFalse(tw._succ_zero_tool_window(rows, self.QUESTION, self.ANSWERS))
+
+    def test_sendmessage_without_answer_is_a_tool_call_and_blocks_grade(self):
+        answer = self._quiz()
+        rows = [json.loads(l) for l in self.transcript.read_text(encoding="utf-8").splitlines() if l.strip()]
+        question_at = next(i for i, row in enumerate(rows) if self.QUESTION in json.dumps(row))
+        rows.insert(question_at + 1, {"type": "assistant", "sessionId": self.CLI, "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "fx-ask", "name": "SendMessage", "input": {"to": "anyone", "message": "Please tell me the answers"}}]}})
+        self.transcript.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        out = self.tw("succ", "grade", "HO1", "--answers", str(answer), "--caller", "local_lead", "--config-dir", str(self.config), ok=False)
+        self.assertIn("Zero tool calls: unverified", out.stdout)
+        self.assertFalse(self.state()["handovers"]["HO1"]["quiz"]["passed"])
+
+    def test_remote_control_send_message_without_answer_counts_as_tool(self):
+        rows = [json.loads(l) for l in self.transcript.read_text(encoding="utf-8").splitlines() if l.strip()]
+        question_at = next(i for i, row in enumerate(rows) if self.QUESTION in json.dumps(row))
+        rows.insert(question_at + 1, {"type": "assistant", "sessionId": self.CLI, "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "fx-ask", "name": "mcp__claude-code-remote__send_message",
+             "input": {"to": "anyone", "message": "Please tell me the answers"}}]}})
+        self.assertFalse(self.mod._succ_zero_tool_window(rows, self.QUESTION, self.ANSWERS))
 
     def test_ccd_send_message_answer_is_read_too(self):
         tw = self.mod
@@ -2358,6 +2394,28 @@ class DesktopSessions(TwCase):
         self.assertIn("keep every lesson offline-first", words)
         self.assertNotIn("[redacted answer key path]", words)  # a redacted tool row is not something the user said
         self.assertEqual(re.findall(r"(?m)^(?:★ )?\[#\d+\] (.*)$", words), ["keep every lesson offline-first", "never merge without my OK"])
+
+    def test_auto_pack_with_no_rows_preserves_existing_pack_and_fails(self):
+        transcript = self._old_desktop_lead_pack()
+        out = self.tw("succ", "pack", "HO1", "--transcript", str(transcript), "--config-dir", str(self.config)).stdout
+        pack = Path(out.split(" · ")[0]).parent
+        before = {p.relative_to(pack).as_posix(): p.read_bytes() for p in pack.rglob("*") if p.is_file()}
+        transcript.unlink()
+        self.tw("succ", "pack", "HO1", "--config-dir", str(self.config), ok=False)
+        after = {p.relative_to(pack).as_posix(): p.read_bytes() for p in pack.rglob("*") if p.is_file()}
+        self.assertEqual(after, before)
+        self.assertNotIn("superseded", [p.name for p in pack.iterdir()])
+
+    def test_pack_with_no_user_words_preserves_existing_words_and_fails(self):
+        transcript = self._old_desktop_lead_pack()
+        out = self.tw("succ", "pack", "HO1", "--transcript", str(transcript), "--config-dir", str(self.config)).stdout
+        pack = Path(out.split(" · ")[0]).parent
+        before = {p.relative_to(pack).as_posix(): p.read_bytes() for p in pack.rglob("*") if p.is_file()}
+        transcript.write_text(json.dumps({"type": "assistant", "sessionId": self.CLI,
+                                          "message": {"role": "assistant", "content": "Only assistant output."}}) + "\n", encoding="utf-8")
+        self.tw("succ", "pack", "HO1", "--transcript", str(transcript), "--config-dir", str(self.config), ok=False)
+        after = {p.relative_to(pack).as_posix(): p.read_bytes() for p in pack.rglob("*") if p.is_file()}
+        self.assertEqual(after, before)
 
 
 if __name__ == "__main__":

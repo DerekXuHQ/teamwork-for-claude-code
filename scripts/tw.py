@@ -9013,7 +9013,7 @@ def _desktop_record_cli_ids(record):
     """Every local CLI session id one desktop record names (the record's CLI id can change on resume, never on compaction)."""
     ids = set()
     for key, value in record.items() if isinstance(record, dict) else ():
-        if "clisessionid" not in key.lower(): continue
+        if key.lower() not in ("clisessionid", "lastassistantclisessionid"): continue
         for item in value if isinstance(value, list) else [value]:
             if isinstance(item, str) and _UUID_RE.fullmatch(item.strip()): ids.add(item.strip())
     return ids
@@ -9099,7 +9099,7 @@ def _find_transcripts(old_session, config_dirs):
 
 
 def _primary_transcript_paths(paths):
-    return [p for p in paths if "subagents" not in Path(p).parts]
+    return [p for p in paths if Path(p).parent.name != "subagents" and not Path(p).stem.startswith("agent-")]
 
 
 def _session_rows(session, config_dirs=None):
@@ -12677,7 +12677,6 @@ _BRIDGE_UNVERIFIED=object()
 def _succ_bridge_remote(local_id, config_dirs):
     if not local_id: return None
     owner=_desktop_owner(str(local_id))  # a desktop-app session vouches for its own CLI record
-    if owner: return owner
     saw_bridge=False
     for config in config_dirs:
         for bridge in Path(config).glob("bridge-transcript-cse_*.jsonl"):
@@ -12692,6 +12691,7 @@ def _succ_bridge_remote(local_id, config_dirs):
                         if isinstance(row,dict) and str(row.get("session_id") or "").strip()==str(local_id).strip():
                             return "session_"+bridge.stem.removeprefix("bridge-transcript-cse_").removeprefix("session_")
             except (OSError,UnicodeError): continue
+    if owner: return owner
     # A miss remains unverified while bridge metadata exists.
     return _BRIDGE_UNVERIFIED if saw_bridge else None
 
@@ -12824,7 +12824,7 @@ def _succ_transcript_rows(path, expected_session=None, config_dirs=None):
 
 # Tools a candidate uses to send its answer to the lead: Remote Control, the desktop app's peer message, its
 # session manager. Sending the answer is how the quiz ends, not a lookup.
-SEND_TOOLS = ("mcp__claude-code-remote__send_message", "SendMessage", "mcp__ccd_session_mgmt__send_message")
+SEND_TOOLS = ("mcp__claude-code-remote__send_message", "send_message", "SendMessage", "mcp__ccd_session_mgmt__send_message")
 
 
 def _succ_zero_tool_window(rows, question, answer_lines):
@@ -12837,13 +12837,15 @@ def _succ_zero_tool_window(rows, question, answer_lines):
         parts=[str(x.get("text") or x.get("content") or "") for x in blocks if isinstance(x,dict)]
         for block in blocks:
             if not isinstance(block,dict): continue
-            if block.get("type")=="tool_use" and block.get("name") in SEND_TOOLS:
+            if block.get("type")=="tool_use" and _succ_answer_send(block, answer_tokens):
                 inp=block.get("input") or {}
-                for field in ("message","content","text"):
-                    if all(token in str(inp.get(field, "")) for token in answer_tokens):
-                        parts.append(str(inp.get(field, ""))); break
+                parts.extend(str(inp.get(field, "")) for field in ("message","content","text"))
         return " ".join(parts)
-    qidx=next((i for i,r in enumerate(rows) if question and question in text(r)),None)
+    def _succ_answer_send(block, tokens):
+        if block.get("name") not in SEND_TOOLS or not tokens: return False
+        inp=block.get("input") or {}
+        return any(all(token in str(inp.get(field, "")) for token in tokens) for field in ("message","content","text"))
+    qidx=next((i for i in range(len(rows)-1,-1,-1) if question and question in text(rows[i])),None)
     if qidx is None: return False
     seen=set(); aidx=None
     for i in range(qidx+1,len(rows)):
@@ -12852,11 +12854,11 @@ def _succ_zero_tool_window(rows, question, answer_lines):
         if answer_tokens and len(seen)==len(answer_tokens):
             aidx=i; break
     if aidx is None: return False
-    for row in rows[qidx+1:aidx]:
+    for row in rows[qidx+1:aidx+1]:
         content=_row_blocks(row)
         if content is None: return False
         if any(isinstance(block,dict) and block.get("type")=="tool_use" and
-                block.get("name") not in SEND_TOOLS for block in content): return False
+                not _succ_answer_send(block, answer_tokens) for block in content): return False
     return True
 
 
@@ -12917,7 +12919,7 @@ def _pack_session(d, st, hid, rec, a):
             found=_succ_transcript_rows(p, rec.get("old_session"), cfg)
             # Only a real Agent-tool record is a child: <session>/subagents/agent-*.jsonl. A main record's name is
             # a UUID, which can contain a subagent-shaped run such as "a4376a628" and must never be skipped for it.
-            child_record="subagents" in p.parts or p.stem.startswith("agent-")
+            child_record=p.parent.name=="subagents" or p.stem.startswith("agent-")
             answer_reference=_succ_answer_path(st,p.as_posix()) or any(_succ_answer_path(st,json.dumps(row,ensure_ascii=False)) for row in found)
             if child_record and answer_reference:
                 skipped_answer_files += 1
@@ -12930,10 +12932,8 @@ def _pack_session(d, st, hid, rec, a):
     if skipped_answer_files: gaps.append(lab(st,"succ_skipped_answers",n=skipped_answer_files))
     if a.transcript and not rows: sys.exit("pack transcript contains zero readable records; unverified")
     old_files=[p for p in base.iterdir() if p.name!="superseded"]
-    if old_files:  # a re-pack replaces the whole set; the old one is kept aside (only once the new one can be built)
-        aside=base/"superseded"/now().replace(":","").replace("+","p"); aside.mkdir(parents=True,exist_ok=True)
-        for p in old_files: p.rename(aside/p.name)
     if not rows and not a.transcript:
+        if old_files: sys.exit("pack transcript contains zero readable records; existing pack preserved")
         dirs = ", ".join(searched_dirs) or "-"
         gaps.append(f"Transcript extraction failed: no readable source rows were available; {lab(st, 'succ_no_transcript', dirs=dirs)}")
 
@@ -13064,6 +13064,9 @@ def _pack_session(d, st, hid, rec, a):
     if not any(file_ops.values()): gaps.append(lab(st,"succ_no_file_ops"))
     if not commands: gaps.append(lab(st,"succ_no_commands"))
     if not urls: gaps.append(lab(st,"succ_no_urls"))
+    old_words=next((base/name for name in ("words.md",) if (base/name).is_file()),None)
+    if old_files and users==0 and old_words and re.search(r"(?m)^(?:★ )?\[#\d+\] .+",old_words.read_text(encoding="utf-8")):
+        sys.exit("pack transcript contains zero user-authored statements; existing pack preserved")
     if not words and not peer_words:
         if rows:
             gaps.append("No user-authored statements in this seat term; transcript extraction completed with zero eligible user messages.")
@@ -13127,6 +13130,9 @@ def _pack_session(d, st, hid, rec, a):
     fact_text="- "+user_lines[0] if user_lines else "- No user-authored statement was recorded for this seat term; the transcript contained no eligible human-origin message."
     unresolved_text="\n".join("- "+str(gap) for gap in gaps) if gaps else "- none"
     handoff_template="# HANDOFF\n\n## Rules / 规则\n"+rule_text+"\n\n## Only-known-after-reading fact / 只有读过才知道的一条\n"+fact_text+"\n\n## Unresolved / 悬而未决\n"+unresolved_text+"\n"
+    if old_files:  # keep the prior package until the replacement has usable source content
+        aside=base/"superseded"/now().replace(":","").replace("+","p"); aside.mkdir(parents=True,exist_ok=True)
+        for p in old_files: p.rename(aside/p.name)
     for name,data in (("BRIEF.md",brief),("words.md","\n".join(words+peer_words)+("\n" if words or peer_words else "")),("compact.md","\n".join(compact)+("\n" if compact else "")),("facts.json",json.dumps(facts,ensure_ascii=False,indent=2)),("HANDOFF.md",handoff_template)):
         path=base/name; ix=1
         while path.exists(): path=base/f"{Path(name).stem}-{ix}{Path(name).suffix}"; ix+=1

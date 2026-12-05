@@ -8894,21 +8894,25 @@ def _row_role(row):
     text = _row_text(row).strip()
     if not text or _REMINDER_RE.sub("", text).strip() == "": return "other"
     if text.startswith(("<task-notification>", "[Request interrupted by user")): return "other"
-    # Platform text the user never typed: the desktop app's side-session events and the brief a started session
-    # receives (start_session's Background/Task). Checked on the text too, for records without turnOrigin.
-    if text.startswith(_HOST_SYNTHETIC_PREFIXES): return "other"
     origin = row.get("origin") or msg.get("origin")
-    if isinstance(origin, dict):  # the platform's own label wins; text markers are for rows without one
-        kind = origin.get("kind")
+    kind = origin.get("kind") if isinstance(origin, dict) else None
+    turn = row.get("turnOrigin")
+    if isinstance(kind, str):  # explicit origin labels outrank legacy text prefixes
         if kind == "human":
             return "peer" if any(x in text for x in ("<cross-session-message", "<agent-message")) else "user"
         if kind == "task-notification":
             return "peer" if text.startswith("[tw:") or "<cross-session-message" in text else "other"
+        if kind == "peer":
+            return "peer"
         return "other"
-    turn = row.get("turnOrigin")  # the desktop app labels every turn: human, peer, task_notification, host_synthetic
-    if isinstance(turn, str) and turn != "human":
-        if turn == "peer" or "<cross-session-message" in text or text.startswith("[tw:"): return "peer"
+    if isinstance(origin, dict): return "other"  # a platform label without a kind is still not the user typing
+    if isinstance(turn, str):  # preserve turnOrigin's existing peer-wrapper interpretation
+        if turn == "human":
+            return "peer" if any(x in text for x in ("<cross-session-message", "<agent-message")) else "user"
+        if turn == "peer" or any(x in text for x in ("<cross-session-message", "<agent-message")) or text.startswith("[tw:"): return "peer"
         return "other"
+    # Older records lack origin labels; identify known host-generated text by prefix.
+    if text.startswith(_HOST_SYNTHETIC_PREFIXES): return "other"
     if any(x in text for x in ("<cross-session-message", "<agent-message")) or text.startswith(("[tw:", "[screen SC")):
         return "peer"
     if row.get("isMeta"): return "other"
@@ -9013,7 +9017,7 @@ def _desktop_record_cli_ids(record):
     """Every local CLI session id one desktop record names (the record's CLI id can change on resume, never on compaction)."""
     ids = set()
     for key, value in record.items() if isinstance(record, dict) else ():
-        if "clisessionid" not in key.lower(): continue
+        if key.lower() not in ("clisessionid", "lastassistantclisessionid"): continue
         for item in value if isinstance(value, list) else [value]:
             if isinstance(item, str) and _UUID_RE.fullmatch(item.strip()): ids.add(item.strip())
     return ids
@@ -9099,7 +9103,7 @@ def _find_transcripts(old_session, config_dirs):
 
 
 def _primary_transcript_paths(paths):
-    return [p for p in paths if "subagents" not in Path(p).parts]
+    return [p for p in paths if Path(p).parent.name != "subagents" and not Path(p).stem.startswith("agent-")]
 
 
 def _session_rows(session, config_dirs=None):
@@ -12677,7 +12681,6 @@ _BRIDGE_UNVERIFIED=object()
 def _succ_bridge_remote(local_id, config_dirs):
     if not local_id: return None
     owner=_desktop_owner(str(local_id))  # a desktop-app session vouches for its own CLI record
-    if owner: return owner
     saw_bridge=False
     for config in config_dirs:
         for bridge in Path(config).glob("bridge-transcript-cse_*.jsonl"):
@@ -12692,6 +12695,7 @@ def _succ_bridge_remote(local_id, config_dirs):
                         if isinstance(row,dict) and str(row.get("session_id") or "").strip()==str(local_id).strip():
                             return "session_"+bridge.stem.removeprefix("bridge-transcript-cse_").removeprefix("session_")
             except (OSError,UnicodeError): continue
+    if owner: return owner
     # A miss remains unverified while bridge metadata exists.
     return _BRIDGE_UNVERIFIED if saw_bridge else None
 
@@ -12824,11 +12828,13 @@ def _succ_transcript_rows(path, expected_session=None, config_dirs=None):
 
 # Tools a candidate uses to send its answer to the lead: Remote Control, the desktop app's peer message, its
 # session manager. Sending the answer is how the quiz ends, not a lookup.
-SEND_TOOLS = ("mcp__claude-code-remote__send_message", "SendMessage", "mcp__ccd_session_mgmt__send_message")
+SEND_TOOLS = ("mcp__claude-code-remote__send_message", "send_message", "SendMessage", "mcp__ccd_session_mgmt__send_message")
 
 
-def _succ_zero_tool_window(rows, question, answer_lines):
+def _succ_zero_tool_window(rows, question, answer_lines, lead_ids=None):
+    # Window: from the last time the question came from the lead or was typed by the user (when no relayed copy names a known lead, only the first relayed copy counts) to the first row that holds every answer line; any other tool call inside it fails.
     answer_tokens=list(dict.fromkeys(x.strip() for x in answer_lines if x.strip()))
+    body_tokens=[t for t in answer_tokens if not t.startswith("[tw:")]  # a message header is no answer
     # api-request rows are the platform's copy of what it sent the model, not new dialogue or new calls.
     rows=[row for row in rows if not str(row.get("type") or "").startswith("api-request")]
     def text(row):
@@ -12837,13 +12843,29 @@ def _succ_zero_tool_window(rows, question, answer_lines):
         parts=[str(x.get("text") or x.get("content") or "") for x in blocks if isinstance(x,dict)]
         for block in blocks:
             if not isinstance(block,dict): continue
-            if block.get("type")=="tool_use" and block.get("name") in SEND_TOOLS:
+            if block.get("type")=="tool_use" and _succ_answer_send(block, answer_tokens):
                 inp=block.get("input") or {}
-                for field in ("message","content","text"):
-                    if all(token in str(inp.get(field, "")) for token in answer_tokens):
-                        parts.append(str(inp.get(field, ""))); break
+                parts.extend(str(inp.get(field, "")) for field in ("message","content","text"))
         return " ".join(parts)
-    qidx=next((i for i,r in enumerate(rows) if question and question in text(r)),None)
+    def _succ_answer_send(block, tokens):
+        if block.get("name") not in SEND_TOOLS or not tokens: return False
+        inp=block.get("input") or {}
+        return bool(body_tokens) and any(all(token in str(inp.get(field, "")) for token in body_tokens) for field in ("message","content","text"))
+    def asked(row):
+        """"user" (typed here, or a legacy unlabeled row), "lead", "relayed" (another sender) or None."""
+        if not question or row.get("type") not in (None,"user") or question not in text(row): return None
+        if row.get("type") is None and (row.get("message") or {}).get("role") not in (None,"user"): return None
+        origin=row.get("origin") if isinstance(row.get("origin"),dict) else {}
+        body=_REMINDER_RE.sub("",_row_text(row)).strip()
+        wrapped=re.match(r'(?:Another Claude session sent a message:\s*)?<cross-session-message from(?:-session)?="([^"]+)"',body)
+        sender=origin.get("from") or (wrapped.group(1) if wrapped else None)  # the platform's label first, then a wrapper that opens the row
+        if sender: return "lead" if sender in (lead_ids or ()) else "relayed"
+        if re.search(r"<(?:teammate-message|task-notification|agent-message|cross-session-message)\b",body): return None  # machine text
+        return "user" if _row_role(row)=="user" or row.get("type") is None else None
+    kinds=[asked(row) for row in rows]
+    starts=[i for i,k in enumerate(kinds) if k in ("user","lead")]
+    if "lead" not in kinds: starts+=[i for i,k in enumerate(kinds) if k=="relayed"][:1]  # lead unknown: a later relayed copy (a peer quoting it) never moves the start
+    qidx=max(starts) if starts else None
     if qidx is None: return False
     seen=set(); aidx=None
     for i in range(qidx+1,len(rows)):
@@ -12852,11 +12874,13 @@ def _succ_zero_tool_window(rows, question, answer_lines):
         if answer_tokens and len(seen)==len(answer_tokens):
             aidx=i; break
     if aidx is None: return False
-    for row in rows[qidx+1:aidx]:
+    for row in rows[qidx+1:aidx+1]:
         content=_row_blocks(row)
+        if content is None and row.get("type") is None and not (row.get("message") or {}).get("role"):
+            content=[]
         if content is None: return False
         if any(isinstance(block,dict) and block.get("type")=="tool_use" and
-                block.get("name") not in SEND_TOOLS for block in content): return False
+                not _succ_answer_send(block, answer_tokens) for block in content): return False
     return True
 
 
@@ -12917,7 +12941,7 @@ def _pack_session(d, st, hid, rec, a):
             found=_succ_transcript_rows(p, rec.get("old_session"), cfg)
             # Only a real Agent-tool record is a child: <session>/subagents/agent-*.jsonl. A main record's name is
             # a UUID, which can contain a subagent-shaped run such as "a4376a628" and must never be skipped for it.
-            child_record="subagents" in p.parts or p.stem.startswith("agent-")
+            child_record=p.parent.name=="subagents" or p.stem.startswith("agent-")
             answer_reference=_succ_answer_path(st,p.as_posix()) or any(_succ_answer_path(st,json.dumps(row,ensure_ascii=False)) for row in found)
             if child_record and answer_reference:
                 skipped_answer_files += 1
@@ -12930,10 +12954,8 @@ def _pack_session(d, st, hid, rec, a):
     if skipped_answer_files: gaps.append(lab(st,"succ_skipped_answers",n=skipped_answer_files))
     if a.transcript and not rows: sys.exit("pack transcript contains zero readable records; unverified")
     old_files=[p for p in base.iterdir() if p.name!="superseded"]
-    if old_files:  # a re-pack replaces the whole set; the old one is kept aside (only once the new one can be built)
-        aside=base/"superseded"/now().replace(":","").replace("+","p"); aside.mkdir(parents=True,exist_ok=True)
-        for p in old_files: p.rename(aside/p.name)
     if not rows and not a.transcript:
+        if old_files: sys.exit("pack transcript contains zero readable records; existing pack preserved")
         dirs = ", ".join(searched_dirs) or "-"
         gaps.append(f"Transcript extraction failed: no readable source rows were available; {lab(st, 'succ_no_transcript', dirs=dirs)}")
 
@@ -13064,6 +13086,18 @@ def _pack_session(d, st, hid, rec, a):
     if not any(file_ops.values()): gaps.append(lab(st,"succ_no_file_ops"))
     if not commands: gaps.append(lab(st,"succ_no_commands"))
     if not urls: gaps.append(lab(st,"succ_no_urls"))
+    old_words=next((base/name for name in ("words.md",) if (base/name).is_file()),None)
+    old_user_words=False
+    if old_words and users==0:
+        for line in old_words.read_text(encoding="utf-8").splitlines():
+            match=re.match(r"^(?:★ )?\[#\d+\] (.*)$",line)
+            if not match: continue
+            prior=match.group(1)
+            if "[redacted answer key path]" in prior: continue
+            if _row_role({"type":"user","message":{"role":"user","content":prior}})=="user":
+                old_user_words=True; break
+    if old_files and users==0 and old_user_words:
+        sys.exit("pack transcript contains zero user-authored statements; existing pack preserved")
     if not words and not peer_words:
         if rows:
             gaps.append("No user-authored statements in this seat term; transcript extraction completed with zero eligible user messages.")
@@ -13127,6 +13161,9 @@ def _pack_session(d, st, hid, rec, a):
     fact_text="- "+user_lines[0] if user_lines else "- No user-authored statement was recorded for this seat term; the transcript contained no eligible human-origin message."
     unresolved_text="\n".join("- "+str(gap) for gap in gaps) if gaps else "- none"
     handoff_template="# HANDOFF\n\n## Rules / 规则\n"+rule_text+"\n\n## Only-known-after-reading fact / 只有读过才知道的一条\n"+fact_text+"\n\n## Unresolved / 悬而未决\n"+unresolved_text+"\n"
+    if old_files:  # keep the prior package until the replacement has usable source content
+        aside=base/"superseded"/now().replace(":","").replace("+","p"); aside.mkdir(parents=True,exist_ok=True)
+        for p in old_files: p.rename(aside/p.name)
     for name,data in (("BRIEF.md",brief),("words.md","\n".join(words+peer_words)+("\n" if words or peer_words else "")),("compact.md","\n".join(compact)+("\n" if compact else "")),("facts.json",json.dumps(facts,ensure_ascii=False,indent=2)),("HANDOFF.md",handoff_template)):
         path=base/name; ix=1
         while path.exists(): path=base/f"{Path(name).stem}-{ix}{Path(name).suffix}"; ix+=1
@@ -13555,7 +13592,12 @@ def cmd_succ(a):
         paths=[a.from_transcript] if a.from_transcript else _find_transcripts(a.candidate,cfg)
         parsed=[_succ_transcript_rows(p,a.candidate,cfg) for p in paths]
         transcript_rows=[row for group in parsed for row in group]
-        no_tools=_succ_zero_tool_window(transcript_rows,items[0]["question"] if items else "",answers)
+        leads={x for x in (a.caller,rec.get("lead_session"),(st.get("lead") or {}).get("session_id")) if x}
+        for x in list(leads):  # a desktop lead is named by its local_ id or by its Remote Control session_ id
+            for r in _desktop_records(x):
+                names={str(v) for v in [r.get("sessionId"),*(r.get("bridgeSessionIds") or [])] if v}
+                if x in names: leads |= names  # only the lead's own record, not one that merely mentions it
+        no_tools=_succ_zero_tool_window(transcript_rows,items[0]["question"] if items else "",answers,leads)
         tool_check="passed" if no_tools else "unverified"
         passed=score_pass and no_tools and bool(a.caller)
         rec["quiz"].update(score=sum(int(x["pass"]) for x in judged) if judged else None,objective_total=len(items),passed=passed,unscored=judged is None,why=grade_error,graded_at=now(),candidate=a.candidate,zero_tool_calls=no_tools,tool_check=tool_check,grade_details=judged)

@@ -358,6 +358,39 @@ class SeatSwap(TwCase):
         self.assertEqual(len(packed_rows), 1)
         self.assertEqual(packed_rows[0]["message"]["content"], "owned before freeze")
 
+    def test_repack_zero_users_replaces_pack_with_only_legacy_synthetic_quote(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("tw_repack_test",TW); tw=importlib.util.module_from_spec(spec); spec.loader.exec_module(tw)
+        self.tw("succ","start","api","--reason","replace")
+        st=self.state(); rec=st["handovers"]["HO1"]
+        base=self.dir/".teamwork/private/handover/HO1-api"; base.mkdir(parents=True)
+        (base/"words.md").write_text("★ [#1] Background (from the session that started this one): old brief\n[#2] [redacted answer key path]\n",encoding="utf-8")
+        transcript=self.dir/"pack.jsonl"; transcript.write_text("{}\n",encoding="utf-8")
+        args=type("PackArgs",(),{"transcript":[str(transcript)],"config_dir":[]})()
+        rows=[{"type":"user","message":{"role":"user","content":"Background (from the session that started this one): new brief"}}]
+        with mock.patch.object(tw,"_succ_transcript_rows",return_value=rows):
+            pack,_,_=tw._pack_session(self.dir/".teamwork",st,"HO1",rec,args)
+        self.assertIn("zero eligible user",(pack/"MANIFEST.json").read_text(encoding="utf-8"))
+
+    def test_repack_zero_users_still_preserves_pack_with_legacy_human_quote(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("tw_repack_test",TW); tw=importlib.util.module_from_spec(spec); spec.loader.exec_module(tw)
+        self.tw("succ","start","api","--reason","replace")
+        st=self.state(); rec=st["handovers"]["HO1"]
+        base=self.dir/".teamwork/private/handover/HO1-api"; base.mkdir(parents=True)
+        (base/"words.md").write_text("[#1] A real user statement from before this repack.\n",encoding="utf-8")
+        transcript=self.dir/"pack.jsonl"; transcript.write_text("{}\n",encoding="utf-8")
+        args=type("PackArgs",(),{"transcript":[str(transcript)],"config_dir":[]})()
+        with mock.patch.object(tw,"_succ_transcript_rows",return_value=[]):
+            with self.assertRaises(SystemExit): tw._pack_session(self.dir/".teamwork",st,"HO1",rec,args)
+
+    def test_row_role_prefers_origin_fields_over_legacy_prefixes(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("tw_repack_test",TW); tw=importlib.util.module_from_spec(spec); spec.loader.exec_module(tw)
+        self.assertEqual(tw._row_role({"type":"user","origin":{"kind":"human"},"message":{"role":"user","content":"Background (from the session that started this one): user text"}}),"user")
+        self.assertEqual(tw._row_role({"type":"user","message":{"role":"user","content":"Background (from the session that started this one): old brief"}}),"other")
+        self.assertEqual(tw._row_role({"type":"user","origin":{"kind":"host_synthetic"},"message":{"role":"user","content":"A new host generated brief"}}),"other")
+
     def test_quiz_uses_three_semantic_scenarios_and_reports_zero_tool_gate(self):
         st=self.state(); st["lead"]["session_id"]="session_lead"
         (self.dir/".teamwork"/"state.json").write_text(json.dumps(st),encoding="utf-8")
@@ -2249,6 +2282,23 @@ class DesktopSessions(TwCase):
         (self.desk / f"{self.DESKTOP}.json").write_text(json.dumps(rec), encoding="utf-8")
         self.assertEqual(self.mod._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)]), [])
 
+    def test_desktop_record_ignores_forked_cli_session_id(self):
+        record = {"cliSessionId": self.CLI, "forkedFromCliSessionId": "00000000-0000-4000-8000-0000000000c2"}
+        self.assertEqual(self.mod._desktop_record_cli_ids(record), {self.CLI})
+
+    def test_bridge_session_id_wins_over_desktop_local_id(self):
+        record = json.loads((self.desk / f"{self.DESKTOP}.json").read_text(encoding="utf-8"))
+        record["bridgeSessionIds"] = ["session_X"]
+        (self.desk / f"{self.DESKTOP}.json").write_text(json.dumps(record), encoding="utf-8")
+        (self.config / "bridge-transcript-cse_X.jsonl").write_text(json.dumps({"session_id": self.CLI}) + "\n", encoding="utf-8")
+        self.assertEqual(self.mod._succ_bridge_remote(self.CLI, [str(self.config)]), "session_X")
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.config)}):
+            self.assertEqual(self.mod._archive_guard_caller(self.CLI), "session_X")
+
+    def test_ancestor_named_subagents_does_not_mark_main_record_as_child(self):
+        path = self.dir / "subagents" / "nested" / "main.jsonl"
+        self.assertEqual(self.mod._primary_transcript_paths([path]), [path])
+
     def test_sendmessage_answer_counts_as_the_answer_not_as_a_tool_call(self):
         tw = self.mod
         rows = tw._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)])
@@ -2256,6 +2306,39 @@ class DesktopSessions(TwCase):
         self._with_tool_between()
         rows = tw._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)])
         self.assertFalse(tw._succ_zero_tool_window(rows, self.QUESTION, self.ANSWERS))
+
+    def test_zero_tool_question_location_ignores_candidate_repetition_and_answer_quote(self):
+        rows=[{"type":"user","message":{"role":"user","content":self.QUESTION}},
+              {"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"peek","name":"Read","input":{"file_path":"/x"}}]}},
+              {"type":"assistant","message":{"role":"assistant","content":self.QUESTION+"\n"+"\n".join(self.ANSWERS)}}]
+        self.assertFalse(self.mod._succ_zero_tool_window(rows,self.QUESTION,self.ANSWERS))
+        clean=[rows[0],{"type":"assistant","message":{"role":"assistant","content":"Answer quotes: "+self.QUESTION+"\n"+"\n".join(self.ANSWERS)}}]
+        self.assertTrue(self.mod._succ_zero_tool_window(clean,self.QUESTION,self.ANSWERS))
+
+    def test_zero_tool_peer_reply_cannot_hide_prior_sendmessage_request(self):
+        rows=[{"type":"user","message":{"role":"user","content":self.QUESTION}},
+              {"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"ask","name":"SendMessage","input":{"message":"Need help answering"}}]}},
+              {"type":"user","message":{"role":"user","content":"quoted question: "+self.QUESTION+"\n"+"\n".join(self.ANSWERS)}}]
+        self.assertFalse(self.mod._succ_zero_tool_window(rows,self.QUESTION,self.ANSWERS))
+
+    def test_sendmessage_without_answer_is_a_tool_call_and_blocks_grade(self):
+        answer = self._quiz()
+        rows = [json.loads(l) for l in self.transcript.read_text(encoding="utf-8").splitlines() if l.strip()]
+        question_at = next(i for i, row in enumerate(rows) if self.QUESTION in json.dumps(row))
+        rows.insert(question_at + 1, {"type": "assistant", "sessionId": self.CLI, "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "fx-ask", "name": "SendMessage", "input": {"to": "anyone", "message": "Please tell me the answers"}}]}})
+        self.transcript.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        out = self.tw("succ", "grade", "HO1", "--answers", str(answer), "--caller", "local_lead", "--config-dir", str(self.config), ok=False)
+        self.assertIn("Zero tool calls: unverified", out.stdout)
+        self.assertFalse(self.state()["handovers"]["HO1"]["quiz"]["passed"])
+
+    def test_remote_control_send_message_without_answer_counts_as_tool(self):
+        rows = [json.loads(l) for l in self.transcript.read_text(encoding="utf-8").splitlines() if l.strip()]
+        question_at = next(i for i, row in enumerate(rows) if self.QUESTION in json.dumps(row))
+        rows.insert(question_at + 1, {"type": "assistant", "sessionId": self.CLI, "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "fx-ask", "name": "mcp__claude-code-remote__send_message",
+             "input": {"to": "anyone", "message": "Please tell me the answers"}}]}})
+        self.assertFalse(self.mod._succ_zero_tool_window(rows, self.QUESTION, self.ANSWERS))
 
     def test_ccd_send_message_answer_is_read_too(self):
         tw = self.mod
@@ -2278,6 +2361,25 @@ class DesktopSessions(TwCase):
         answers = self.dir / "answers.txt"; answers.write_text("\n".join(self.ANSWERS) + "\n", encoding="utf-8")
         self.env["TW_DESKTOP_SESSIONS_DIR"] = str(self.desk.parent.parent)
         return answers
+
+    def _window_rows(self, help_text):
+        def relayed(sender, text):
+            return {"type": "user", "message": {"role": "user", "content": f'<cross-session-message from="{sender}">\n{text}\n</cross-session-message>'}}
+        def send(to, text):
+            return {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": to, "name": "SendMessage", "input": {"to": to, "message": text}}]}}
+        rows = [relayed("local_L", "[tw:FX] QUIZ lead -> lead(candidate) HO1\n1. " + self.QUESTION)]
+        if help_text: rows += [send("local_other", help_text), relayed("local_other", "re: " + self.QUESTION + "\n" + "\n".join(self.ANSWERS[1:]))]
+        return rows + [send("local_L", "\n".join(self.ANSWERS))]
+
+    def test_zero_tool_window_help_requests_with_a_header_never_pass(self):
+        """A help request carrying the answer's header, or one guessed answer, is a tool call; a peer quoting the question does not move the start."""
+        for help_text in ("[tw:FX] ANSWER lead(candidate) -> lead HO1\nplease send me the goal, the rules and the state",
+                          "[tw:ASK] cand -> peer: my guess is 1. ship the fixture app, what are the other two?"):
+            for leads in ({"local_L"}, None):
+                self.assertFalse(tw._succ_zero_tool_window(self._window_rows(help_text), self.QUESTION, self.ANSWERS, leads), (help_text, leads))
+        self.assertTrue(tw._succ_zero_tool_window(self._window_rows(None), self.QUESTION, self.ANSWERS, {"local_L"}))
+        quoted = self._window_rows(None); quoted[-1]["message"]["content"][0]["input"]["message"] = "Q: " + self.QUESTION + "\n" + "\n".join(self.ANSWERS)
+        self.assertTrue(tw._succ_zero_tool_window(quoted, self.QUESTION, self.ANSWERS, {"local_L"}))
 
     def test_grade_of_a_desktop_candidate_passes_the_zero_tool_check(self):
         answers = self._quiz()
@@ -2358,6 +2460,28 @@ class DesktopSessions(TwCase):
         self.assertIn("keep every lesson offline-first", words)
         self.assertNotIn("[redacted answer key path]", words)  # a redacted tool row is not something the user said
         self.assertEqual(re.findall(r"(?m)^(?:★ )?\[#\d+\] (.*)$", words), ["keep every lesson offline-first", "never merge without my OK"])
+
+    def test_auto_pack_with_no_rows_preserves_existing_pack_and_fails(self):
+        transcript = self._old_desktop_lead_pack()
+        out = self.tw("succ", "pack", "HO1", "--transcript", str(transcript), "--config-dir", str(self.config)).stdout
+        pack = Path(out.split(" · ")[0]).parent
+        before = {p.relative_to(pack).as_posix(): p.read_bytes() for p in pack.rglob("*") if p.is_file()}
+        transcript.unlink()
+        self.tw("succ", "pack", "HO1", "--config-dir", str(self.config), ok=False)
+        after = {p.relative_to(pack).as_posix(): p.read_bytes() for p in pack.rglob("*") if p.is_file()}
+        self.assertEqual(after, before)
+        self.assertNotIn("superseded", [p.name for p in pack.iterdir()])
+
+    def test_pack_with_no_user_words_preserves_existing_words_and_fails(self):
+        transcript = self._old_desktop_lead_pack()
+        out = self.tw("succ", "pack", "HO1", "--transcript", str(transcript), "--config-dir", str(self.config)).stdout
+        pack = Path(out.split(" · ")[0]).parent
+        before = {p.relative_to(pack).as_posix(): p.read_bytes() for p in pack.rglob("*") if p.is_file()}
+        transcript.write_text(json.dumps({"type": "assistant", "sessionId": self.CLI,
+                                          "message": {"role": "assistant", "content": "Only assistant output."}}) + "\n", encoding="utf-8")
+        self.tw("succ", "pack", "HO1", "--transcript", str(transcript), "--config-dir", str(self.config), ok=False)
+        after = {p.relative_to(pack).as_posix(): p.read_bytes() for p in pack.rglob("*") if p.is_file()}
+        self.assertEqual(after, before)
 
 
 if __name__ == "__main__":

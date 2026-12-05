@@ -8,9 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 def _modules():
-    from scripts.tests import test_guard, test_hardening, test_merge, test_quota, test_rebuild
+    from scripts.tests import test_compat, test_guard, test_hardening, test_merge, test_quota, test_rebuild
     from scripts.tests import test_requests, test_root, test_screen, test_seat, test_setup, test_tasks, test_views
-    return (test_setup, test_tasks, test_requests, test_root, test_merge, test_rebuild, test_views,
+    return (test_setup, test_tasks, test_requests, test_root, test_merge, test_rebuild, test_views, test_compat,
             test_guard, test_seat, test_screen, test_quota, test_hardening)
 
 

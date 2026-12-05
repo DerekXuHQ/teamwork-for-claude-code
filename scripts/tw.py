@@ -88,15 +88,27 @@ DELTA_COLLECTIONS = {"threads", "tasks", "requests", "areas", "features", "scree
                      "signals", "observations", "models", "docs", "archive", "archive_packs", "compactions"}
 
 
+def _parse_datetime(value):
+    if isinstance(value, str) and value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    return dt.datetime.fromisoformat(value)
+
+
+def _parse_time(value):
+    if isinstance(value, str) and value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    return dt.time.fromisoformat(value)
+
+
 def now():
     # TW_NOW (ISO time) fakes the clock for tests.
     fake = os.environ.get("TW_NOW")
-    t = dt.datetime.fromisoformat(fake) if fake else dt.datetime.now()
+    t = _parse_datetime(fake) if fake else dt.datetime.now()
     return t.astimezone().isoformat(timespec="seconds")
 
 
 def _now_dt():
-    return dt.datetime.fromisoformat(now())
+    return _parse_datetime(now())
 
 
 PREFS = {
@@ -244,7 +256,7 @@ def _rebuild_base(project, d, make_state, short_name):
 
 def _later_than(stamp, previous):
     if stamp > (previous or ""): return stamp
-    try: return (dt.datetime.fromisoformat(previous) + dt.timedelta(microseconds=1)).isoformat()
+    try: return (_parse_datetime(previous) + dt.timedelta(microseconds=1)).isoformat()
     except (TypeError, ValueError): return stamp
 
 
@@ -1675,7 +1687,7 @@ def _thread_on_duty(t):
 def stuck_threads(st):
     """{thread: minutes since its last report} for working/starting threads silent longer than prefs.stuck_minutes."""
     limit = pref(st, 'stuck_minutes')
-    cur = dt.datetime.fromisoformat(now())
+    cur = _parse_datetime(now())
     out = {}
     for n, t in st["threads"].items():
         if t["status"] not in ("working", "starting", "waiting"):
@@ -1686,7 +1698,7 @@ def stuck_threads(st):
         since = t.get("last_status_at") or t.get("created")
         if not since:
             continue
-        mins = int((cur - dt.datetime.fromisoformat(since)).total_seconds() // 60)
+        mins = int((cur - _parse_datetime(since)).total_seconds() // 60)
         if forced or mins > limit:
             out[n] = mins
     return out
@@ -3373,7 +3385,9 @@ def cmd_root(a):
         rec["rc"]=rc; rec["state"]="reviewing"; rec["checked_at"]=None; rec["reraised"]=False
         v=view.get(area,{}); ids=v.get("symptoms",[]); level=v.get("level","light")
         rec["level"]=level
-        rows="\n".join(f"| S{i} | {rid} | {st['requests'][rid].get('text','').replace('|',r'\\|').replace(chr(10),' ')} |" for i,rid in enumerate(ids,1)) or "| S1 | - | <填> |"
+        rows="\n".join("| S{} | {} | {} |".format(
+            i, rid, st["requests"][rid].get("text", "").replace("|", r"\|").replace(chr(10), " "))
+            for i, rid in enumerate(ids, 1)) or "| S1 | - | <填> |"
         fields=["root_symptoms_col", "root_root_heading", "root_invariant_heading", "root_scenario_heading", "root_solution_heading"] if level=="light" else ["root_symptoms_col", "root_root_heading", "root_code_heading", "root_reference_heading", "root_guarantee_heading", "root_full_scenario_heading", "root_scenario_state_heading", "root_plan_heading", "root_compat_heading"]
         symptom_heading=lab(st,"root_symptoms_col"); scenario_heading=lab(st,"root_scenario_heading" if level=="light" else "root_full_scenario_heading")
         symptom_header=" | ".join(lab(st,key) for key in ("root_symptom_id_col", "root_symptom_source_col", "root_symptom_words_col"))
@@ -4707,7 +4721,7 @@ def bump_roster(st, name=None):
 
 def _minutes_since(ts):
     try:
-        t = dt.datetime.fromisoformat(ts)
+        t = _parse_datetime(ts)
         cur = _now_dt()
         if t.tzinfo is None:  # an old or hand-edited stamp: read it in the clock's zone
             t = t.replace(tzinfo=cur.tzinfo)
@@ -5713,7 +5727,7 @@ def cmd_feature(a):
                 record["reqs"] = [x for x in re.findall(r"R\d+", r["from"]) if x in st.get("requests", {})]
             if r["note"]: record["note"] = r["note"]
             if not fid:
-                fid = r["id"] or f"F{max([int(x[1:]) for x in rows if re.fullmatch(r'F\d+', x)] or [0])+1}"
+                fid = r["id"] or f"F{max([int(x[1:]) for x in rows if x.startswith('F') and x[1:].isdecimal() and x[1:].isascii()] or [0])+1}"
                 rows[fid] = record; added += 1
             else:
                 old = rows[fid]
@@ -5756,7 +5770,7 @@ def cmd_feature(a):
             if st["requests"][rid].get("kind", "request") != "request": sys.exit(lab(st, "req_not_request"))
         for tid in tasks:
             if tid not in st.get("tasks", {}): sys.exit(f"unknown task {tid}")
-        fid = f"F{max([int(x[1:]) for x in rows if re.fullmatch(r'F\d+', x)] or [0])+1}"
+        fid = f"F{max([int(x[1:]) for x in rows if x.startswith('F') and x[1:].isdecimal() and x[1:].isascii()] or [0])+1}"
         rows[fid] = {"name": _truncate_boundary(a.name.strip(), 40), "phase": a.phase or "", "reqs": reqs, "tasks": tasks,
                      "status": a.status or "planned", "evidence": a.evidence or "", "reason": a.reason or "", "created": now()}
         if a.where: rows[fid]["where"] = a.where
@@ -5823,7 +5837,7 @@ def _when(text):
         except (OverflowError, OSError, ValueError):
             return None
     try:
-        t = dt.datetime.fromisoformat(str(text))
+        t = _parse_datetime(str(text))
     except ValueError:
         return None
     return t if t.tzinfo else t.astimezone()
@@ -5912,7 +5926,7 @@ def cmd_wrapup(a):
     sections = {lab(st, "heard_unrecorded"): [lab(st, "selfcheck_reminder")],
         lab(st, "wrapup_coverage"): original_cover,
         lab(st, "recorded_not_dispatched"): [f"{r}: {q['text']}" for r,q in st.get("requests",{}).items() if q.get("status")=="open"],
-        lab(st, "dispatched_no_reply"): [f"{t}: {x.get('title','')}" for t,x in st.get("tasks",{}).items() if x.get("status")=="dispatched" and x.get("dispatched_at") and (cur-dt.datetime.fromisoformat(x['dispatched_at'])).total_seconds()>limit*60],
+        lab(st, "dispatched_no_reply"): [f"{t}: {x.get('title','')}" for t,x in st.get("tasks",{}).items() if x.get("status")=="dispatched" and x.get("dispatched_at") and (cur-_parse_datetime(x['dispatched_at'])).total_seconds()>limit*60],
         lab(st, "replied_not_reported"): [r for r,q in st.get("requests",{}).items() if q.get("status")=="delivered"] + [t for t,x in st.get("tasks",{}).items() if x.get("status")=="done" and any(t in q.get("tasks",[]) and q.get("status") not in REQ_SETTLED + ("delivered",) for q in st.get("requests",{}).values())],
         lab(st, "promises_open"): [f"{x['id']}: {x['text']}" for x in st.get("promises",[]) if x.get("status")=="open"],
         lab(st, "notice_heading"): [f"{x['thread']}: {x.get('text') or x.get('kind')}" for x in st.get("notices", []) if not x.get("done")]}
@@ -5967,7 +5981,7 @@ def cmd_sprint(a):
         if len(raw) == 5 and raw[2] == ":":
             try:
                 current = _when(now())
-                candidate = dt.datetime.combine(current.date(), dt.time.fromisoformat(raw), tzinfo=current.tzinfo)
+                candidate = dt.datetime.combine(current.date(), _parse_time(raw), tzinfo=current.tzinfo)
             except ValueError:
                 sys.exit(lab(st,"sprint_until_required"))
             if candidate <= current: candidate += dt.timedelta(days=1)
@@ -6994,7 +7008,7 @@ def _nav_time(value):
     if not value:
         return "-"
     try:
-        stamp = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        stamp = _parse_datetime(str(value).replace("Z", "+00:00"))
         return stamp.astimezone().strftime("%m-%d %H:%M") if stamp.tzinfo else stamp.strftime("%m-%d %H:%M")
     except (TypeError, ValueError):
         return str(value)[:16]
@@ -7011,7 +7025,7 @@ def _nav_link(text, url):
 
 def _nav_sort_key(value):
     try:
-        stamp = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        stamp = _parse_datetime(str(value).replace("Z", "+00:00"))
         return (stamp if stamp.tzinfo else stamp.replace(tzinfo=dt.timezone.utc)).timestamp()
     except (TypeError, ValueError):
         return 0.0
@@ -7454,7 +7468,7 @@ def _disk_refresh(paths, cache, budget_s, seed_paths=(), priority_paths=()):
             cache[key] = row
         elif row.get("complete"):
             try:
-                if row.get('measured_at') and time.time() - dt.datetime.fromisoformat(row['measured_at']).timestamp() < 300: continue
+                if row.get('measured_at') and time.time() - _parse_datetime(row['measured_at']).timestamp() < 300: continue
             except (ValueError, TypeError): pass
             seeded = _disk_seed(path, deadline); row["cached_bytes"] = int(row.get("bytes", 0)); row["cached_at"] = row.get("measured_at"); row["stack"] = seeded.get("stack", []) if seeded else []; row["bytes"] = int(seeded.get("bytes", 0)) if seeded else 0; row["complete"] = False
             if seeded: row["device"] = int(seeded["device"]); row["signature_chain"] = seeded.get("signature_chain")
@@ -7518,7 +7532,7 @@ def _disk_rank(home, cache, count, budget_s, deadline=None, du_budget=None, know
 def _disk_measure(path, row, value=None, st=None):
     if value is None: value, stamp = _disk_cached_value(row)
     else: _, stamp = _disk_cached_value(row)
-    complete=bool(isinstance(row,dict) and row.get("complete")); age=max(0,int(time.time()-dt.datetime.fromisoformat(stamp).timestamp())) if stamp else None; chain=row.get("signature_chain") if isinstance(row,dict) else None
+    complete=bool(isinstance(row,dict) and row.get("complete")); age=max(0,int(time.time()-_parse_datetime(stamp).timestamp())) if stamp else None; chain=row.get("signature_chain") if isinstance(row,dict) else None
     if chain:
         try: info=Path(path).lstat(); fingerprint=hashlib.sha256(f"{path}\0{value}\0{chain}\0{info.st_mode}\0{info.st_mtime_ns}\0{info.st_ino}".encode()).hexdigest()[:24]
         except OSError: fingerprint="unreadable"
@@ -7558,7 +7572,7 @@ def _disk_elapsed(start_time):
         except ValueError: continue
         return max(0.0, time.time() - started.timestamp())
     try:
-        started = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        started = _parse_datetime(value.replace("Z", "+00:00"))
         if started.tzinfo is None: started = started.astimezone()
         return max(0.0, time.time() - started.timestamp())
     except ValueError: return None
@@ -7900,11 +7914,11 @@ def _disk_scan(d, st, health=None, include_sim_details=False, fixture=None):
         measure_cache[path]=seeded
     timings["cache_migration"] = time.monotonic()-phase_started; sizes = dict(fixture_data.get("disk_sizes", {})) if fixture_path else {}; measurements={}; at = now(); baseline = None
     try:
-        cutoff = dt.datetime.fromisoformat(at) - dt.timedelta(hours=1); samples = list(old_report.get("samples", []))
-        eligible = [(dt.datetime.fromisoformat(x["at"]), x.get("sizes", {})) for x in samples if isinstance(x, dict) and x.get("at")]
+        cutoff = _parse_datetime(at) - dt.timedelta(hours=1); samples = list(old_report.get("samples", []))
+        eligible = [(_parse_datetime(x["at"]), x.get("sizes", {})) for x in samples if isinstance(x, dict) and x.get("at")]
         eligible = [(stamp, row) for stamp, row in eligible if stamp <= cutoff]
         if eligible: baseline = max(eligible, key=lambda x:x[0])[1]
-        if old_report.get('at') and dt.datetime.fromisoformat(old_report['at']) <= cutoff: baseline = previous
+        if old_report.get('at') and _parse_datetime(old_report['at']) <= cutoff: baseline = previous
     except (ValueError, TypeError): baseline = None
     private_paths=[]; phase_started=time.monotonic()
     for project in projects:
@@ -7939,12 +7953,12 @@ def _disk_scan(d, st, health=None, include_sim_details=False, fixture=None):
             if not udid: continue
             folder=device_root/udid; last_value=device.get("lastBootedAt") or device.get("lastUsedAt") or device.get("last_used_at"); estimated = not bool(last_value)
             if last_value:
-                try: last_used=dt.datetime.fromisoformat(str(last_value).replace("Z","+00:00")).astimezone().isoformat(timespec="minutes")
+                try: last_used=_parse_datetime(str(last_value).replace("Z","+00:00")).astimezone().isoformat(timespec="minutes")
                 except ValueError: last_value=None; estimated=True
             if not last_value:
                 try: last_used=dt.datetime.fromtimestamp(folder.stat().st_mtime).astimezone().isoformat(timespec="minutes")
                 except OSError: last_used="unknown"
-            cached=next((x for x in (old_report.get("simulator_inventory") or []) if x.get("udid")==udid),{}); measure=measure_cache.get(str(folder),{}); complete=bool(measure.get("complete")); sim_bytes,sim_stamp= _disk_cached_value(measure); sim_age=max(0,int(time.time()-dt.datetime.fromisoformat(sim_stamp).timestamp())) if sim_stamp else None; sim_value_complete=complete; tree_fingerprint=_disk_measure(folder,measure,sim_bytes)["fingerprint"] if sim_bytes is not None else ""
+            cached=next((x for x in (old_report.get("simulator_inventory") or []) if x.get("udid")==udid),{}); measure=measure_cache.get(str(folder),{}); complete=bool(measure.get("complete")); sim_bytes,sim_stamp= _disk_cached_value(measure); sim_age=max(0,int(time.time()-_parse_datetime(sim_stamp).timestamp())) if sim_stamp else None; sim_value_complete=complete; tree_fingerprint=_disk_measure(folder,measure,sim_bytes)["fingerprint"] if sim_bytes is not None else ""
             simulator_inventory.append({"udid":udid,"name":device.get("name","?"),"runtime":runtime, "state":device.get("state","unknown"),"bytes":sim_bytes,"bytes_complete":sim_value_complete,"bytes_age_s":sim_age, "last_used":last_used,"last_used_estimated":estimated, "tree_fingerprint":tree_fingerprint,"actions":["shutdown","erase","delete"]})
     except (OSError, ValueError, TypeError, subprocess.SubprocessError): pass
     timings["simulators"] = time.monotonic()-phase_started; timings["simulator_fingerprints"] = timings["simulators"]; processes=[]; phase_started=time.monotonic()
@@ -7974,7 +7988,7 @@ def _disk_scan(d, st, health=None, include_sim_details=False, fixture=None):
         if scan_deadline.over(): break
         if isinstance(row,dict):
             _value,stamp=_disk_cached_value(row)
-            if stamp: ages[key]=max(0,int(time.time()-dt.datetime.fromisoformat(stamp).timestamp()))
+            if stamp: ages[key]=max(0,int(time.time()-_parse_datetime(stamp).timestamp()))
     return {"at":at,"samples":samples,"free":usage.free,"total":usage.total,"pct":round(100*usage.free/max(1,usage.total),1),"sizes":sizes, "growth":growth[:5],"top":sorted(ranked,key=lambda item:(item[0] is not None,item[0] if item[0] is not None else -1,item[1]),reverse=True)[:top_n],"ranked_at":ranked_at,"rank_sizes":rank_sizes,"rank_partial":rank_partial, "measurements":measurements,"measurement_ages_s":ages,"measure_cache":measure_cache, "alarms":alarms,"simulators":simulators,"simulator_inventory":simulator_inventory, "processes":sorted(processes,key=lambda x:x["rss"],reverse=True)[:10],"projects":[str(x) for x in projects], "health":health,"disconnect_summary":summary,"rank_measured":du_budget["rank_measured"], "rank_unmeasured":list(dict.fromkeys(du_budget["rank_unmeasured"])), "timings_s":timings,"_scan_deadline":scan_deadline,"_cheap_deadline":cheap_deadline,"_du_budget":du_budget}
 
 
@@ -8044,7 +8058,7 @@ def _disk_candidates(d, report, pending=False, deadline=None, du_budget=None, me
         if deadline is not None and todo and (not deadline.over()): _disk_refresh(todo,cache,deadline.left())
         result=[]
         for request in requests:
-            measured=cache.get(request["path"],{}); measurement=_disk_measure(request["path"],measured,st=st); size,measured_at=measurement["bytes"],_disk_cached_value(measured)[1]; complete=measurement["complete"]; eligible=size is not None and complete and guard_status.get("complete",True); size=int(size) if size is not None else None; age_seconds=max(0,int(time.time()-dt.datetime.fromisoformat(measured_at).timestamp())) if measured_at else None
+            measured=cache.get(request["path"],{}); measurement=_disk_measure(request["path"],measured,st=st); size,measured_at=measurement["bytes"],_disk_cached_value(measured)[1]; complete=measurement["complete"]; eligible=size is not None and complete and guard_status.get("complete",True); size=int(size) if size is not None else None; age_seconds=max(0,int(time.time()-_parse_datetime(measured_at).timestamp())) if measured_at else None
             item={"path":request["path"],"category":request["category"],"bytes":size, "size_display":measurement["display"], "measured":size is not None,"complete":complete,"eligible":eligible,"measured_age_s":age_seconds}
             if not guard_status.get('complete', True): item["ineligible_reason"]=lab(st,"disk_guard_incomplete")
             if pending: item["in_use"]=request["in_use"]; item["signature"]=measurement["fingerprint"]
@@ -9581,7 +9595,7 @@ def _signals_analyze(d, st, seat, rows, bad_lines=0, persist=True):
     if (signals or counts["compact"]) and persist: lines.append(_signals_p7(st,seat))
     if seat=="lead":
         history=(st.get("lead") or {}).get("sessions",[])
-        try: age=(dt.datetime.fromisoformat(now())-_when(history[-1].get("from"))).total_seconds()/3600 if history and history[-1].get("from") else 0
+        try: age=(_parse_datetime(now())-_when(history[-1].get("from"))).total_seconds()/3600 if history and history[-1].get("from") else 0
         except (ValueError,TypeError,AttributeError): age=0
         if age>=float(pref(st, 'lead_relay_hours')) or counts["compact"]>=2:
             result["lead_relay"]=model_lab(st,"lead_relay")
@@ -10374,7 +10388,7 @@ def cmd_model_log(a):
             redo = sum(x.get("result") == "redo" for x in recent)
             latest = matched[-1]
             try:
-                last = dt.datetime.fromisoformat(str(latest.get("at"))).timestamp()
+                last = _parse_datetime(str(latest.get("at"))).timestamp()
             except ValueError:
                 last = None
             summary.append({"type": typ, "model": model, "count": len(matched),
@@ -10917,6 +10931,20 @@ def clear_thread_tmp(project, thread, names=()):
     bad = [n for n in names if not n or n in (".", "..") or "/" in n or os.sep in n]
     if bad: sys.exit(f"names inside tmp only, no paths: {', '.join(map(repr, bad))}")
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+    def remove_tree_at(parent_fd, name):
+        child_fd = os.open(name, flags, dir_fd=parent_fd)
+        try:
+            for child in os.listdir(child_fd):
+                info = os.stat(child, dir_fd=child_fd, follow_symlinks=False)
+                if stat.S_ISDIR(info.st_mode):
+                    remove_tree_at(child_fd, child)
+                else:
+                    os.unlink(child, dir_fd=child_fd)
+        finally:
+            os.close(child_fd)
+        os.rmdir(name, dir_fd=parent_fd)
+
     project = Path(project).resolve()
     tmp_path = project / ".teamwork" / "private" / thread / "tmp"
     evidence = set()
@@ -10955,7 +10983,7 @@ def clear_thread_tmp(project, thread, names=()):
                 sub = os.open(name, flags, dir_fd=fd)
                 try: freed += sum(os.lstat(f, dir_fd=r).st_size for _, _, fs, r in os.fwalk(dir_fd=sub) for f in fs)
                 finally: os.close(sub)
-                shutil.rmtree(name, dir_fd=fd)  # fd-based: does not follow links (shutil.rmtree.avoids_symlink_attacks)
+                remove_tree_at(fd, name)  # fd-based: does not follow links
             else:
                 freed += info.st_size; os.unlink(name, dir_fd=fd)
             removed.append(name)
@@ -14458,11 +14486,21 @@ def cmd_rebuild(a):
 
 def find_projects(root, deadline=None):
     root = Path(root).expanduser().resolve()
-    hits = set()
-    for pat in (".teamwork/state.json", "*/.teamwork/state.json", "*/*/.teamwork/state.json"):
-        for match in root.glob(pat):
+    hits, level = set(), [root]
+    for depth in range(3):  # root, root/*, root/*/* (hidden folders too, but never inside .teamwork itself)
+        below = []
+        for folder in level:
             if deadline is not None and time.monotonic() >= deadline: return sorted(hits)
-            hits.add(match.parent.parent)
+            try:  # one folder vanishing or unreadable skips only that folder (3.9's Path.glob raised instead)
+                if (folder / ".teamwork" / "state.json").exists(): hits.add(folder)
+                if depth == 2: continue
+                with os.scandir(folder) as entries: names = [e for e in entries if e.name != ".teamwork"]
+            except OSError: continue
+            for e in names:  # a looping or unreadable link skips only itself
+                try:
+                    if e.is_dir(): below.append(Path(e.path))
+                except OSError: pass
+        level = below
     return sorted(hits)
 
 
@@ -14928,7 +14966,8 @@ def _run_check(st, test, cwd, env, log, worktree_root=None):
                 **({"check_output": (out or "")[-2000:]} if pr.returncode != 0 else {}),
                 **({"error": f"checks failed on the rehearsed merge ({test}): nothing changed"} if pr.returncode != 0 else {})}
 
-    paths = sorted(glob.glob(shards, root_dir=str(cwd)))
+    prefix = "" if os.path.isabs(shards) else os.path.join(str(cwd), "")  # glob(root_dir=) is 3.10+
+    paths = sorted(path[len(prefix):] for path in glob.glob(glob.escape(prefix) + shards))
     paths = [str(Path(path)) for path in paths if (Path(cwd) / path).is_file()]
     try:
         jobs = max(1, int(pref(st, "check_jobs")))

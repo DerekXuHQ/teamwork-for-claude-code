@@ -8985,12 +8985,72 @@ def _tool_error(blocks):
                for b in blocks)
 
 
+_UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def _desktop_session_roots():
+    """Where the Claude desktop app (Code tab) keeps one record per session: <root>/<account>/<org>/local_<uuid>.json."""
+    env = os.environ.get("TW_DESKTOP_SESSIONS_DIR")
+    if env: return [Path(p).expanduser() for p in env.split(os.pathsep) if p]
+    home = Path.home()
+    roots = [home / "Library" / "Application Support" / "Claude" / "claude-code-sessions",
+             home / ".config" / "Claude" / "claude-code-sessions"]
+    if os.environ.get("APPDATA"): roots.append(Path(os.environ["APPDATA"]) / "Claude" / "claude-code-sessions")
+    return roots
+
+
+def _desktop_record_cli_ids(record):
+    """Every local CLI session id one desktop record names (the record's CLI id can change on resume, never on compaction)."""
+    ids = set()
+    for key, value in record.items() if isinstance(record, dict) else ():
+        if "clisessionid" not in key.lower(): continue
+        for item in value if isinstance(value, list) else [value]:
+            if isinstance(item, str) and _UUID_RE.fullmatch(item.strip()): ids.add(item.strip())
+    return ids
+
+
+def _desktop_records(needle):
+    """Desktop session records whose file name or contents mention needle (a local_ id, a session_ id or a CLI id)."""
+    found = []
+    for root in _desktop_session_roots():
+        if not root.is_dir(): continue
+        paths = list(root.glob(f"*/*/{needle}.json")) if needle.startswith("local_") else root.glob("*/*/local_*.json")
+        for path in paths:
+            try:
+                raw = path.read_bytes()
+                if needle.encode("utf-8") not in raw: continue
+                record = json.loads(raw.decode("utf-8"))
+            except (OSError, ValueError, UnicodeError): continue
+            if isinstance(record, dict): found.append(record)
+    return found
+
+
+def _desktop_cli_ids(session):
+    """Local CLI ids of a desktop session, named by its local_<uuid> id or by its Remote Control session_ id."""
+    if not isinstance(session, str) or not session.strip(): return set()
+    session = session.strip(); ids = set()
+    for record in _desktop_records(session):
+        if record.get("sessionId") == session or session in (record.get("bridgeSessionIds") or []):
+            ids |= _desktop_record_cli_ids(record)
+    return ids
+
+
+def _desktop_owner(cli_id):
+    """The desktop session (local_<uuid>) whose record names this CLI id, or None."""
+    if not isinstance(cli_id, str) or not _UUID_RE.fullmatch(cli_id.strip()): return None
+    for record in _desktop_records(cli_id.strip()):
+        if cli_id.strip() in _desktop_record_cli_ids(record) and str(record.get("sessionId") or "").startswith("local_"):
+            return record["sessionId"]
+    return None
+
+
 def _bridge_local_ids(session, config_dirs, local_id=None):
-    """Read the bridge for one Remote Control session and return its local session IDs."""
+    """Return the local CLI session IDs of one session: a Remote Control bridge's rows, or the desktop app's record."""
     if not isinstance(session, str): return set()
     suffix=session.removeprefix("session_")
     if not suffix: return set()
-    ids=set()
+    ids=_desktop_cli_ids(session)
+    if local_id is not None and local_id in ids: return {local_id}
     for config in config_dirs:
         bridge=Path(config).expanduser()/f"bridge-transcript-cse_{suffix}.jsonl"
         if not bridge.is_file(): continue
@@ -12606,6 +12666,8 @@ _BRIDGE_UNVERIFIED=object()
 
 def _succ_bridge_remote(local_id, config_dirs):
     if not local_id: return None
+    owner=_desktop_owner(str(local_id))  # a desktop-app session vouches for its own CLI record
+    if owner: return owner
     saw_bridge=False
     for config in config_dirs:
         for bridge in Path(config).glob("bridge-transcript-cse_*.jsonl"):
@@ -12628,7 +12690,7 @@ def _succ_bridge_locals(remote_session, config_dirs):
     """Return local session UUIDs claimed by any row in the remote session's bridge."""
     if not remote_session: return set()
     suffix=str(remote_session).removeprefix("session_")
-    locals_found=set()
+    locals_found=_desktop_cli_ids(str(remote_session))
     for config in config_dirs:
         bridge=Path(config)/f"bridge-transcript-cse_{suffix}.jsonl"
         if not bridge.is_file(): continue
@@ -12750,18 +12812,26 @@ def _succ_transcript_rows(path, expected_session=None, config_dirs=None):
     return rows
 
 
+# Tools a candidate uses to send its answer to the lead: Remote Control, the desktop app's peer message, its
+# session manager. Sending the answer is how the quiz ends, not a lookup.
+SEND_TOOLS = ("mcp__claude-code-remote__send_message", "SendMessage", "mcp__ccd_session_mgmt__send_message")
+
+
 def _succ_zero_tool_window(rows, question, answer_lines):
     answer_tokens=list(dict.fromkeys(x.strip() for x in answer_lines if x.strip()))
+    # api-request rows are the platform's copy of what it sent the model, not new dialogue or new calls.
+    rows=[row for row in rows if not str(row.get("type") or "").startswith("api-request")]
     def text(row):
         if _row_role(row)=="tool_result": return ""
         blocks=_row_blocks(row) or []
         parts=[str(x.get("text") or x.get("content") or "") for x in blocks if isinstance(x,dict)]
         for block in blocks:
             if not isinstance(block,dict): continue
-            if block.get("type")=="tool_use" and block.get("name")=="mcp__claude-code-remote__send_message":
+            if block.get("type")=="tool_use" and block.get("name") in SEND_TOOLS:
                 inp=block.get("input") or {}
-                if all(token in str(inp.get("message", "")) for token in answer_tokens):
-                    parts.append(str(inp.get("message", "")))
+                for field in ("message","content","text"):
+                    if all(token in str(inp.get(field, "")) for token in answer_tokens):
+                        parts.append(str(inp.get(field, ""))); break
         return " ".join(parts)
     qidx=next((i for i,r in enumerate(rows) if question and question in text(r)),None)
     if qidx is None: return False
@@ -12776,7 +12846,7 @@ def _succ_zero_tool_window(rows, question, answer_lines):
         content=_row_blocks(row)
         if content is None: return False
         if any(isinstance(block,dict) and block.get("type")=="tool_use" and
-                block.get("name")!="mcp__claude-code-remote__send_message" for block in content): return False
+                block.get("name") not in SEND_TOOLS for block in content): return False
     return True
 
 

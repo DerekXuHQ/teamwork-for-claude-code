@@ -2190,5 +2190,107 @@ class T71GuardAndSuccession(TwCase):
         self.assertFalse(self.state()["handovers"]["HO1"]["verify"]["passed"])
 
 
+class DesktopSessions(TwCase):
+    """T95: a Claude desktop-app (Code tab) session is local_<uuid>; its CLI record is <cliSessionId>.jsonl.
+
+    Fixture: scripts/fixtures/desktop (sanitized from a real HO6 quiz round by make.py): the desktop record and
+    the candidate's CLI rows, the quiz arriving as a cross-session message and the answer sent with SendMessage.
+    """
+    FX = FIXTURES / "desktop"
+    DESKTOP = "local_00000000-0000-4000-8000-0000000000d1"
+    CLI = "00000000-0000-4000-8000-0000000000c1"
+    QUESTION = "In your own words: what is this seat for, and when is it done?"
+    ANSWERS = ["[tw:FX] ANSWER lead(candidate) -> lead HO1", "1. ship the fixture app", "2. never force push", "3. waiting on the grade"]
+
+    def setUp(self):
+        super().setUp()
+        install_fake_continuity_grader(self)
+        self.config = self.dir / "claude-config"
+        self.project = self.config / "projects" / "-fixture-project"; self.project.mkdir(parents=True)
+        self.transcript = self.project / f"{self.CLI}.jsonl"
+        shutil.copy2(self.FX / "candidate.jsonl", self.transcript)
+        # A Remote Control bridge of some other session exists, as on a real machine.
+        (self.config / "bridge-transcript-cse_unrelated.jsonl").write_text(json.dumps({"session_id": "someone-else"}) + "\n", encoding="utf-8")
+        self.desk = Path(self.env["HOME"]) / "Library" / "Application Support" / "Claude" / "claude-code-sessions" / "acct" / "org"
+        self.desk.mkdir(parents=True)
+        shutil.copy2(self.FX / "desktop-record.json", self.desk / f"{self.DESKTOP}.json")
+        self._env = mock.patch.dict(os.environ, {"TW_DESKTOP_SESSIONS_DIR": str(self.desk.parent.parent)})
+        self._env.start(); self.addCleanup(self._env.stop)
+        self.mod = self._load_tw()
+
+    def _load_tw(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("tw_desktop", TW); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        return mod
+
+    def _with_tool_between(self, name="Read"):
+        rows = [json.loads(l) for l in self.transcript.read_text(encoding="utf-8").splitlines() if l.strip()]
+        at = next(i for i, r in enumerate(rows) if r.get("type") == "user")
+        call = {"type": "assistant", "sessionId": self.CLI, "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "fx-peek", "name": name, "input": {"file_path": "/x/state.json"}}]}}
+        result = {"type": "user", "sessionId": self.CLI, "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "fx-peek", "content": "goal: ship the fixture app"}]}}
+        rows[at + 1:at + 1] = [call, result]
+        self.transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    def test_desktop_id_maps_to_cli_record_through_the_desktop_session_file(self):
+        tw = self.mod
+        self.assertEqual(tw._desktop_cli_ids(self.DESKTOP), {self.CLI})
+        self.assertEqual(tw._desktop_cli_ids("session_fixturedesktopbridge"), {self.CLI})  # its Remote Control id
+        self.assertEqual(tw._desktop_cli_ids("local_00000000-0000-4000-8000-00000000ffff"), set())
+        self.assertEqual(tw._find_transcripts(self.DESKTOP, [str(self.config)]), [self.transcript])
+        self.assertTrue(tw._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)]))
+        # --from-transcript with no expected session: the desktop record vouches for the file, a stray bridge does not veto it.
+        self.assertTrue(tw._succ_transcript_rows(self.transcript, None, [str(self.config)]))
+
+    def test_desktop_record_of_another_cli_id_does_not_vouch_for_this_file(self):
+        rec = json.loads((self.desk / f"{self.DESKTOP}.json").read_text(encoding="utf-8"))
+        rec.update(cliSessionId="00000000-0000-4000-8000-0000000000c2", lastAssistantCliSessionId="00000000-0000-4000-8000-0000000000c2")
+        (self.desk / f"{self.DESKTOP}.json").write_text(json.dumps(rec), encoding="utf-8")
+        self.assertEqual(self.mod._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)]), [])
+
+    def test_sendmessage_answer_counts_as_the_answer_not_as_a_tool_call(self):
+        tw = self.mod
+        rows = tw._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)])
+        self.assertTrue(tw._succ_zero_tool_window(rows, self.QUESTION, self.ANSWERS))
+        self._with_tool_between()
+        rows = tw._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)])
+        self.assertFalse(tw._succ_zero_tool_window(rows, self.QUESTION, self.ANSWERS))
+
+    def test_ccd_send_message_answer_is_read_too(self):
+        tw = self.mod
+        text = self.transcript.read_text(encoding="utf-8").replace('"name": "SendMessage"', '"name": "mcp__ccd_session_mgmt__send_message"')
+        self.transcript.write_text(text, encoding="utf-8")
+        rows = tw._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)])
+        self.assertTrue(tw._succ_zero_tool_window(rows, self.QUESTION, self.ANSWERS))
+
+    def _quiz(self):
+        self.tw("thread", "add", "api", "--session", "old")
+        self.tw("succ", "start", "api", "--reason", "desktop shape")
+        st = self.state(); st["lead"]["session_id"] = "local_lead"
+        key = self.dir / "HO1-desktop.json"
+        key.write_text(json.dumps({"items": [
+            {"kind": "goal", "question": self.QUESTION, "reference": "ship the fixture app", "sources": ["state.json goal"]},
+            {"kind": "boundary", "question": "Which rule applies?", "reference": "never force push", "sources": ["standing[0]"]},
+            {"kind": "now", "question": "What now?", "reference": "waiting on the grade", "sources": ["state.json"]}]}), encoding="utf-8")
+        st["handovers"]["HO1"].update(phase="quiz", candidates=[{"session_id": self.DESKTOP}], quiz={"key_file": str(key), "candidate": self.DESKTOP})
+        (self.dir / ".teamwork/state.json").write_text(json.dumps(st), encoding="utf-8")
+        answers = self.dir / "answers.txt"; answers.write_text("\n".join(self.ANSWERS) + "\n", encoding="utf-8")
+        self.env["TW_DESKTOP_SESSIONS_DIR"] = str(self.desk.parent.parent)
+        return answers
+
+    def test_grade_of_a_desktop_candidate_passes_the_zero_tool_check(self):
+        answers = self._quiz()
+        out = self.tw("succ", "grade", "HO1", "--answers", str(answers), "--caller", "local_lead", "--config-dir", str(self.config))
+        self.assertIn("Zero tool calls: passed", out.stdout)
+        self.assertTrue(self.state()["handovers"]["HO1"]["quiz"]["passed"])
+
+    def test_grade_refuses_a_desktop_candidate_that_called_a_tool_between_quiz_and_answer(self):
+        answers = self._quiz(); self._with_tool_between("Bash")
+        out = self.tw("succ", "grade", "HO1", "--answers", str(answers), "--caller", "local_lead", "--config-dir", str(self.config), ok=False)
+        self.assertIn("Zero tool calls: unverified", out.stdout)
+        self.assertFalse(self.state()["handovers"]["HO1"]["quiz"]["passed"])
+
+
 if __name__ == "__main__":
     unittest.main()

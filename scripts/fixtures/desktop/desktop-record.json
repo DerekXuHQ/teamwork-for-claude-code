@@ -1,0 +1,10 @@
+{
+  "recordKind": "ccd",
+  "sessionId": "local_00000000-0000-4000-8000-0000000000d1",
+  "cliSessionId": "00000000-0000-4000-8000-0000000000c1",
+  "lastAssistantCliSessionId": "00000000-0000-4000-8000-0000000000c1",
+  "bridgeSessionIds": [
+    "session_fixturedesktopbridge"
+  ],
+  "title": "fixture candidate"
+}

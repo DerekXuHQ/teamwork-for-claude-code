@@ -1,0 +1,184 @@
+"""Guard the repository's Python 3.9 compatibility boundary."""
+import ast
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tokenize
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _version(executable):
+    try:
+        result = subprocess.run([executable, "--version"], stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, universal_newlines=True)
+    except OSError:
+        return None
+    match = re.search(r"Python (\d+)\.(\d+)", result.stdout)
+    return tuple(map(int, match.groups())) if result.returncode == 0 and match else None
+
+
+def _python39():
+    configured = os.environ.get("TW_PY39")
+    candidates = ([configured] if configured else []) + ["/usr/bin/python3", shutil.which("python3.9")]
+    for executable in candidates:
+        if executable and _version(executable) == (3, 9):
+            return executable
+    return None
+
+
+def _fstring_backslash_tokens(source, filename):
+    """f-strings 3.9 cannot parse: a backslash, or the outer quote, inside a {} expression.
+    Read from the AST, so it works on 3.12+ too, where tokenize no longer returns an f-string as one token."""
+    tree = ast.parse(source, filename=filename)
+    lines = source.splitlines(True)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.JoinedStr):
+            continue
+        for part in ast.walk(node):
+            if not isinstance(part, ast.FormattedValue):
+                continue
+            inner = ast.get_source_segment(source, part.value) or ""
+            line = lines[part.value.lineno - 1].encode("utf-8")[:part.value.col_offset].decode("utf-8", "replace")  # col_offset counts bytes
+            before = "".join(lines[:part.value.lineno - 1]) + line
+            opener = re.findall(r"(?<![\w])[rRbBuU]*[fF][rRbBuU]*(\"\"\"|\'\'\'|\"|\')", before)
+            quote = opener[-1] if opener else None  # the literal this {} sits in (an implicit concatenation mixes quotes)
+            if "\\" in inner or (quote and quote in inner):
+                yield filename, part.value.lineno
+                break
+
+
+def _fallback_violations(files):
+    problems = []
+    forbidden_names = {"TypeAlias", "ParamSpec", "TypeVarTuple", "Unpack", "Self", "override",
+                       "TypeGuard", "Required", "NotRequired", "LiteralString", "Never"}
+    forbidden_calls = {"pairwise", "bit_count", "TaskGroup", "StrEnum", "ExceptionGroup"}
+    for path in files:
+        source = path.read_text(encoding="utf-8")
+        try:
+            tree = ast.parse(source, filename=str(path))
+        except SyntaxError as exc:
+            problems.append("{}:{} Python syntax: {}".format(path.relative_to(ROOT), exc.lineno, exc.msg))
+            continue
+        typing_names = set()
+        typing_modules = set()
+        for part in ast.walk(tree):
+            if isinstance(part, ast.ImportFrom) and part.module == "typing":
+                typing_names.update(alias.asname or alias.name for alias in part.names)
+            elif isinstance(part, ast.Import):
+                typing_modules.update(alias.asname or alias.name for alias in part.names
+                                      if alias.name == "typing")
+        for filename, line in _fstring_backslash_tokens(source, str(path.relative_to(ROOT))):
+            problems.append("{}:{} f-string expression backslash".format(filename, line))
+        for node in ast.walk(tree):
+            if hasattr(ast, "Match") and isinstance(node, ast.Match):
+                problems.append("{}:{} match statement".format(path.relative_to(ROOT), node.lineno))
+            if hasattr(ast, "TryStar") and isinstance(node, ast.TryStar):
+                problems.append("{}:{} except* statement".format(path.relative_to(ROOT), node.lineno))
+            if isinstance(node, ast.Call):
+                name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+                if name == "zip" and any(keyword.arg == "strict" for keyword in node.keywords):
+                    problems.append("{}:{} zip(strict=)".format(path.relative_to(ROOT), node.lineno))
+                if name == "glob" and any(keyword.arg == "root_dir" for keyword in node.keywords):
+                    problems.append("{}:{} glob(root_dir=)".format(path.relative_to(ROOT), node.lineno))
+                if name == "rmtree" and any(keyword.arg == "dir_fd" for keyword in node.keywords):
+                    problems.append("{}:{} rmtree(dir_fd=)".format(path.relative_to(ROOT), node.lineno))
+                if name in forbidden_calls:
+                    problems.append("{}:{} Python 3.10+ API {}".format(path.relative_to(ROOT), node.lineno, name))
+                if name == "fromisoformat" and node.args and isinstance(node.args[0], ast.Constant):
+                    value = node.args[0].value
+                    if isinstance(value, str) and value.endswith("Z"):
+                        problems.append("{}:{} fromisoformat Z input".format(path.relative_to(ROOT), node.lineno))
+            if isinstance(node, ast.Name) and node.id in typing_names and node.id in forbidden_names:
+                problems.append("{}:{} typing name {}".format(path.relative_to(ROOT), node.lineno, node.id))
+            if (isinstance(node, ast.Attribute) and node.attr in forbidden_names and
+                    isinstance(node.value, ast.Name) and node.value.id in typing_modules):
+                problems.append("{}:{} typing name {}".format(path.relative_to(ROOT), node.lineno, node.attr))
+            annotation = None
+            if isinstance(node, ast.AnnAssign):
+                annotation = node.annotation
+            elif isinstance(node, ast.arg):
+                annotation = node.annotation
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                annotation = node.returns
+            if annotation is not None and any(isinstance(part, ast.BinOp) and isinstance(part.op, ast.BitOr)
+                                              for part in ast.walk(annotation)):
+                problems.append("{}:{} union annotation using |".format(path.relative_to(ROOT), node.lineno))
+            if isinstance(node, ast.Attribute) and node.attr in ("removeprefix", "removesuffix"):
+                continue  # These str methods are available starting in Python 3.9.
+            if isinstance(node, ast.Attribute) and node.attr in ("chdir",):
+                if isinstance(node.value, ast.Name) and node.value.id == "contextlib":
+                    problems.append("{}:{} contextlib.chdir".format(path.relative_to(ROOT), node.lineno))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dataclass":
+                if any(keyword.arg in ("slots", "kw_only") for keyword in node.keywords):
+                    problems.append("{}:{} dataclass 3.10+ option".format(path.relative_to(ROOT), node.lineno))
+        if re.search(r"(?m)^\s*(?:import|from)\s+tomllib\b", source):
+            problems.append("{}: tomllib import".format(path.relative_to(ROOT)))
+        tokens = list(tokenize.generate_tokens(iter(source.splitlines(True)).__next__))
+        for index, token in enumerate(tokens):
+            if token.type != tokenize.NAME or token.string != "with":
+                continue
+            following = index + 1
+            while following < len(tokens) and tokens[following].type in (tokenize.NL, tokenize.NEWLINE,
+                                                                           tokenize.INDENT, tokenize.DEDENT):
+                following += 1
+            if following >= len(tokens) or tokens[following].string != "(":
+                continue
+            depth = 0
+            commas = 0
+            for part in tokens[following:]:
+                if part.type != tokenize.OP:
+                    continue
+                if part.string == "(":
+                    depth += 1
+                elif part.string == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                elif part.string == "," and depth == 1:
+                    commas += 1
+            if commas:
+                problems.append("{}:{} parenthesized multiple with items".format(
+                    path.relative_to(ROOT), token.start[0]))
+    return problems
+
+
+class T96Python39Compatibility(unittest.TestCase):
+    def test_fallback_catches_what_python39_cannot_parse(self):
+        bad = r'''x = ["a"]
+y = f"{chr(10).join(x) + '\n'}"
+z = f"{x[0] + "b"}"
+ok = f"{x!r:>{len(x)}} \n" + f'{x[0] + "b"}'
+zh = "中文" + f"{x[0] + '\t'}"
+'''
+        if sys.version_info >= (3, 12):
+            self.assertEqual([line for _, line in _fstring_backslash_tokens(bad, "bad.py")], [2, 3, 5])
+
+    def test_all_tracked_python_files_compile_and_tw_help_runs(self):
+        files = sorted(path for path in ROOT.rglob("*.py") if ".git" not in path.parts)
+        executable = _python39()
+        with tempfile.TemporaryDirectory(prefix="tw-py39-") as temp:
+            env = os.environ.copy()
+            env["HOME"] = temp
+            env["CLAUDE_CONFIG_DIR"] = str(Path(temp) / "claude-config")
+            env["PYTHONPYCACHEPREFIX"] = str(Path(temp) / "pycache")
+            if executable:
+                compile_result = subprocess.run([executable, "-m", "py_compile"] + [str(path) for path in files],
+                                                cwd=str(ROOT), env=env, stdout=subprocess.PIPE,
+                                                stderr=subprocess.PIPE, universal_newlines=True)
+                self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
+            self.assertEqual(_fallback_violations(files), [])
+            help_result = subprocess.run([executable or sys.executable, str(ROOT / "scripts" / "tw.py"), "--help"],
+                                         cwd=str(ROOT), env=env, stdout=subprocess.PIPE,
+                                         stderr=subprocess.PIPE, universal_newlines=True)
+            self.assertEqual(help_result.returncode, 0, help_result.stderr)
+            self.assertIn("usage:", help_result.stdout.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

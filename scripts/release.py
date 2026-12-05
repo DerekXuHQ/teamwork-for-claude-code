@@ -422,7 +422,7 @@ def compare(args):
             if rel: since=rel.get("at"); break
         except (OSError,ValueError): pass
     if since is None:
-        try: since=datetime.datetime.fromisoformat(args.since).isoformat()
+        try: since=datetime.datetime.fromisoformat(args.since.replace("Z", "+00:00")).isoformat()
         except ValueError:
             try: since=datetime.datetime.strptime(args.since,"%Y%m%d-%H%M%S").isoformat()
             except ValueError:

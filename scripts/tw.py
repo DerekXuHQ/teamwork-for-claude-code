@@ -8905,6 +8905,7 @@ def _row_role(row):
         if kind == "peer":
             return "peer"
         return "other"
+    if isinstance(origin, dict): return "other"  # a platform label without a kind is still not the user typing
     if isinstance(turn, str):  # preserve turnOrigin's existing peer-wrapper interpretation
         if turn == "human":
             return "peer" if any(x in text for x in ("<cross-session-message", "<agent-message")) else "user"

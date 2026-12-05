@@ -32,25 +32,37 @@ def _python39():
     return None
 
 
-def _fstring_backslash_tokens(source, filename):
-    """f-strings 3.9 cannot parse: a backslash, or the outer quote, inside a {} expression.
-    Read from the AST, so it works on 3.12+ too, where tokenize no longer returns an f-string as one token."""
-    tree = ast.parse(source, filename=filename)
-    lines = source.splitlines(True)
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.JoinedStr):
+def _fstring_problems(source, filename):
+    """f-string expressions 3.9 cannot parse: a backslash, a '#', the enclosing quote, or a line break
+    inside a single-quoted f-string. Only 3.12+ gives every {} expression its true position, so older
+    interpreters skip this check; their own parser already rejects these lines."""
+    if sys.version_info < (3, 12):
+        return
+    ranges, stack, comments = [], [], []
+    for token in tokenize.generate_tokens(iter(source.splitlines(True)).__next__):
+        kind = tokenize.tok_name[token.type]
+        if kind == "FSTRING_START":
+            stack.append((token.start, re.sub(r"^[a-zA-Z]*", "", token.string)))
+        elif kind == "FSTRING_END" and stack:
+            start, quote = stack.pop()
+            ranges.append((start, token.end, quote))
+        elif kind == "COMMENT":
+            comments.append(token.start)
+    found = {start[0] for start, end, _ in ranges for comment in comments if start < comment < end}
+    lines = source.splitlines()
+    for part in ast.walk(ast.parse(source, filename=filename)):
+        if not isinstance(part, ast.FormattedValue):
             continue
-        for part in ast.walk(node):
-            if not isinstance(part, ast.FormattedValue):
-                continue
-            inner = ast.get_source_segment(source, part.value) or ""
-            line = lines[part.value.lineno - 1].encode("utf-8")[:part.value.col_offset].decode("utf-8", "replace")  # col_offset counts bytes
-            before = "".join(lines[:part.value.lineno - 1]) + line
-            opener = re.findall(r"(?<![\w])[rRbBuU]*[fF][rRbBuU]*(\"\"\"|\'\'\'|\"|\')", before)
-            quote = opener[-1] if opener else None  # the literal this {} sits in (an implicit concatenation mixes quotes)
-            if "\\" in inner or (quote and quote in inner):
-                yield filename, part.value.lineno
-                break
+        inner = ast.get_source_segment(source, part.value) or ""
+        line = lines[part.value.lineno - 1]
+        position = (part.value.lineno, len(line.encode("utf-8")[:part.value.col_offset].decode("utf-8", "ignore")))
+        containing = [(end[0] - start[0], end[1] - start[1], quote) for start, end, quote in ranges
+                      if start <= position <= end]
+        quote = min(containing)[2] if containing else ""
+        if "\\" in inner or (quote and quote in inner) or (len(quote) == 1 and "\n" in inner):
+            found.add(part.value.lineno)
+    for line in sorted(found):
+        yield filename, line
 
 
 def _fallback_violations(files):
@@ -60,8 +72,8 @@ def _fallback_violations(files):
     forbidden_calls = {"pairwise", "bit_count", "TaskGroup", "StrEnum", "ExceptionGroup"}
     for path in files:
         source = path.read_text(encoding="utf-8")
-        try:
-            tree = ast.parse(source, filename=str(path))
+        try:  # feature_version rejects match, except*, type and [T] syntax that 3.9 lacks
+            tree = ast.parse(source, filename=str(path), feature_version=(3, 9))
         except SyntaxError as exc:
             problems.append("{}:{} Python syntax: {}".format(path.relative_to(ROOT), exc.lineno, exc.msg))
             continue
@@ -73,13 +85,11 @@ def _fallback_violations(files):
             elif isinstance(part, ast.Import):
                 typing_modules.update(alias.asname or alias.name for alias in part.names
                                       if alias.name == "typing")
-        for filename, line in _fstring_backslash_tokens(source, str(path.relative_to(ROOT))):
-            problems.append("{}:{} f-string expression backslash".format(filename, line))
+        for filename, line in _fstring_problems(source, str(path.relative_to(ROOT))):
+            problems.append("{}:{} f-string expression 3.9 cannot parse".format(filename, line))
         for node in ast.walk(tree):
-            if hasattr(ast, "Match") and isinstance(node, ast.Match):
-                problems.append("{}:{} match statement".format(path.relative_to(ROOT), node.lineno))
-            if hasattr(ast, "TryStar") and isinstance(node, ast.TryStar):
-                problems.append("{}:{} except* statement".format(path.relative_to(ROOT), node.lineno))
+            if isinstance(node, ast.ImportFrom) and any(alias.name in forbidden_calls for alias in node.names):
+                problems.append("{}:{} Python 3.10+ import".format(path.relative_to(ROOT), node.lineno))
             if isinstance(node, ast.Call):
                 name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
                 if name == "zip" and any(keyword.arg == "strict" for keyword in node.keywords):
@@ -120,18 +130,24 @@ def _fallback_violations(files):
         if re.search(r"(?m)^\s*(?:import|from)\s+tomllib\b", source):
             problems.append("{}: tomllib import".format(path.relative_to(ROOT)))
         tokens = list(tokenize.generate_tokens(iter(source.splitlines(True)).__next__))
-        for index, token in enumerate(tokens):
+        index = 0
+        while index < len(tokens):
+            token = tokens[index]
             if token.type != tokenize.NAME or token.string != "with":
+                index += 1
                 continue
             following = index + 1
             while following < len(tokens) and tokens[following].type in (tokenize.NL, tokenize.NEWLINE,
                                                                            tokenize.INDENT, tokenize.DEDENT):
                 following += 1
             if following >= len(tokens) or tokens[following].string != "(":
+                index += 1
                 continue
             depth = 0
             commas = 0
-            for part in tokens[following:]:
+            closing = following
+            for cursor in range(following, len(tokens)):
+                part = tokens[cursor]
                 if part.type != tokenize.OP:
                     continue
                 if part.string == "(":
@@ -139,12 +155,14 @@ def _fallback_violations(files):
                 elif part.string == ")":
                     depth -= 1
                     if depth == 0:
+                        closing = cursor
                         break
                 elif part.string == "," and depth == 1:
                     commas += 1
             if commas:
                 problems.append("{}:{} parenthesized multiple with items".format(
                     path.relative_to(ROOT), token.start[0]))
+            index = max(index + 1, closing + 1)
     return problems
 
 
@@ -155,9 +173,15 @@ y = f"{chr(10).join(x) + '\n'}"
 z = f"{x[0] + "b"}"
 ok = f"{x!r:>{len(x)}} \n" + f'{x[0] + "b"}'
 zh = "中文" + f"{x[0] + '\t'}"
+c = f"{len(x) # n
+}"
+m = f"{len(
+x)}"
+t = f"""{len(
+x)} {x[0] + "b"}"""
 '''
         if sys.version_info >= (3, 12):
-            self.assertEqual([line for _, line in _fstring_backslash_tokens(bad, "bad.py")], [2, 3, 5])
+            self.assertEqual([line for _, line in _fstring_problems(bad, "bad.py")], [2, 3, 5, 6, 8])
 
     def test_all_tracked_python_files_compile_and_tw_help_runs(self):
         files = sorted(path for path in ROOT.rglob("*.py") if ".git" not in path.parts)

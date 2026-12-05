@@ -5727,7 +5727,7 @@ def cmd_feature(a):
                 record["reqs"] = [x for x in re.findall(r"R\d+", r["from"]) if x in st.get("requests", {})]
             if r["note"]: record["note"] = r["note"]
             if not fid:
-                fid = r["id"] or f"F{max([int(x[1:]) for x in rows if x.startswith('F') and x[1:].isdigit()] or [0])+1}"
+                fid = r["id"] or f"F{max([int(x[1:]) for x in rows if x.startswith('F') and x[1:].isdecimal() and x[1:].isascii()] or [0])+1}"
                 rows[fid] = record; added += 1
             else:
                 old = rows[fid]
@@ -5770,7 +5770,7 @@ def cmd_feature(a):
             if st["requests"][rid].get("kind", "request") != "request": sys.exit(lab(st, "req_not_request"))
         for tid in tasks:
             if tid not in st.get("tasks", {}): sys.exit(f"unknown task {tid}")
-        fid = f"F{max([int(x[1:]) for x in rows if x.startswith('F') and x[1:].isdigit()] or [0])+1}"
+        fid = f"F{max([int(x[1:]) for x in rows if x.startswith('F') and x[1:].isdecimal() and x[1:].isascii()] or [0])+1}"
         rows[fid] = {"name": _truncate_boundary(a.name.strip(), 40), "phase": a.phase or "", "reqs": reqs, "tasks": tasks,
                      "status": a.status or "planned", "evidence": a.evidence or "", "reason": a.reason or "", "created": now()}
         if a.where: rows[fid]["where"] = a.where
@@ -14488,9 +14488,12 @@ def find_projects(root, deadline=None):
     root = Path(root).expanduser().resolve()
     hits = set()
     for pat in (".teamwork/state.json", "*/.teamwork/state.json", "*/*/.teamwork/state.json"):
-        for match in root.glob(pat):
-            if deadline is not None and time.monotonic() >= deadline: return sorted(hits)
-            hits.add(match.parent.parent)
+        try:
+            for match in root.glob(pat):
+                if deadline is not None and time.monotonic() >= deadline: return sorted(hits)
+                hits.add(match.parent.parent)
+        except FileNotFoundError:  # Python 3.9 can surface a concurrent temp-dir removal from Path.glob.
+            continue
     return sorted(hits)
 
 
@@ -14956,9 +14959,8 @@ def _run_check(st, test, cwd, env, log, worktree_root=None):
                 **({"check_output": (out or "")[-2000:]} if pr.returncode != 0 else {}),
                 **({"error": f"checks failed on the rehearsed merge ({test}): nothing changed"} if pr.returncode != 0 else {})}
 
-    pattern = Path(shards)
-    search_pattern = str(pattern if pattern.is_absolute() else Path(cwd) / pattern)
-    paths = sorted(os.path.relpath(path, str(cwd)) for path in glob.glob(search_pattern))
+    prefix = "" if os.path.isabs(shards) else os.path.join(str(cwd), "")  # glob(root_dir=) is 3.10+
+    paths = sorted(path[len(prefix):] for path in glob.glob(glob.escape(prefix) + shards))
     paths = [str(Path(path)) for path in paths if (Path(cwd) / path).is_file()]
     try:
         jobs = max(1, int(pref(st, "check_jobs")))

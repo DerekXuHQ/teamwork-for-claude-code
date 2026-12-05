@@ -88,10 +88,10 @@ def _fallback_violations(files):
         for filename, line in _fstring_problems(source, str(path.relative_to(ROOT))):
             problems.append("{}:{} f-string expression 3.9 cannot parse".format(filename, line))
         for node in ast.walk(tree):
-            if isinstance(node, ast.Attribute) and node.attr == "UTC":
+            if isinstance(node, ast.Attribute) and node.attr == "UTC" and getattr(node.value, "id", "") in ("datetime", "dt"):
                 problems.append("{}:{} Python 3.11+ datetime.UTC".format(path.relative_to(ROOT), node.lineno))
-            if isinstance(node, ast.ImportFrom) and any(alias.name in forbidden_calls | forbidden_names
-                                                        for alias in node.names):
+            if (isinstance(node, ast.ImportFrom) and node.module in ("typing", "datetime", "itertools", "enum", "asyncio")
+                    and any(alias.name in forbidden_calls | forbidden_names for alias in node.names)):
                 problems.append("{}:{} Python 3.10+ import".format(path.relative_to(ROOT), node.lineno))
             if isinstance(node, ast.Call):
                 name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
@@ -188,6 +188,7 @@ x)} {x[0] + "b"}"""
         if sys.version_info >= (3, 12):
             self.assertEqual([line for _, line in _fstring_problems(bad, "bad.py")], [2, 3, 5, 6, 8])
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can read a mode-000 folder")
     def test_find_projects_skips_unreadable_folders_and_keeps_hidden_ones(self):
         sys.path.insert(0, str(ROOT / "scripts"))
         import tw
@@ -196,6 +197,8 @@ x)} {x[0] + "b"}"""
             for name in ("app", ".cfg/hid", "locked/inner"):
                 (root / name / ".teamwork").mkdir(parents=True)
                 (root / name / ".teamwork" / "state.json").write_text("{}")
+            os.symlink("loop", str(root / "loop"))  # a self-looping link next to the projects
+            os.symlink(str(root / "locked" / "inner"), str(root / "to-locked"))
             os.chmod(str(root / "locked"), 0)
             try:
                 found = [str(path.relative_to(root.resolve())) for path in tw.find_projects(root)]

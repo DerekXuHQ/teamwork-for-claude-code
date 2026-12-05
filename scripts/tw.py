@@ -12856,9 +12856,11 @@ def _succ_zero_tool_window(rows, question, answer_lines, lead_ids=None):
         if not question or row.get("type") not in (None,"user") or question not in text(row): return None
         if row.get("type") is None and (row.get("message") or {}).get("role") not in (None,"user"): return None
         origin=row.get("origin") if isinstance(row.get("origin"),dict) else {}
-        sender=re.search(r'<cross-session-message from(?:-session)?="([^"]+)"',_row_text(row))
-        sender=sender.group(1) if sender else origin.get("from")
+        body=_REMINDER_RE.sub("",_row_text(row)).strip()
+        wrapped=re.match(r'(?:Another Claude session sent a message:\s*)?<cross-session-message from(?:-session)?="([^"]+)"',body)
+        sender=origin.get("from") or (wrapped.group(1) if wrapped else None)  # the platform's label first, then a wrapper that opens the row
         if sender: return "lead" if sender in (lead_ids or ()) else "relayed"
+        if re.search(r"<(?:teammate-message|task-notification|agent-message|cross-session-message)\b",body): return None  # machine text
         return "user" if _row_role(row)=="user" or row.get("type") is None else None
     kinds=[asked(row) for row in rows]
     starts=[i for i,k in enumerate(kinds) if k in ("user","lead")]
@@ -13592,7 +13594,9 @@ def cmd_succ(a):
         transcript_rows=[row for group in parsed for row in group]
         leads={x for x in (a.caller,rec.get("lead_session"),(st.get("lead") or {}).get("session_id")) if x}
         for x in list(leads):  # a desktop lead is named by its local_ id or by its Remote Control session_ id
-            for r in _desktop_records(x): leads |= {str(v) for v in [r.get("sessionId"),*(r.get("bridgeSessionIds") or [])] if v}
+            for r in _desktop_records(x):
+                names={str(v) for v in [r.get("sessionId"),*(r.get("bridgeSessionIds") or [])] if v}
+                if x in names: leads |= names  # only the lead's own record, not one that merely mentions it
         no_tools=_succ_zero_tool_window(transcript_rows,items[0]["question"] if items else "",answers,leads)
         tool_check="passed" if no_tools else "unverified"
         passed=score_pass and no_tools and bool(a.caller)

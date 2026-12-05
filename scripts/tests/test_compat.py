@@ -57,7 +57,7 @@ def _fstring_problems(source, filename):
         line = lines[part.value.lineno - 1]
         position = (part.value.lineno, len(line.encode("utf-8")[:part.value.col_offset].decode("utf-8", "ignore")))
         containing = [(end[0] - start[0], end[1] - start[1], quote) for start, end, quote in ranges
-                      if start <= position <= end]
+                      if start < position <= end]
         quote = min(containing)[2] if containing else ""
         if "\\" in inner or (quote and quote in inner) or (len(quote) == 1 and "\n" in inner):
             found.add(part.value.lineno)
@@ -69,7 +69,7 @@ def _fallback_violations(files):
     problems = []
     forbidden_names = {"TypeAlias", "ParamSpec", "TypeVarTuple", "Unpack", "Self", "override",
                        "TypeGuard", "Required", "NotRequired", "LiteralString", "Never"}
-    forbidden_calls = {"pairwise", "bit_count", "TaskGroup", "StrEnum", "ExceptionGroup"}
+    forbidden_calls = {"pairwise", "bit_count", "TaskGroup", "StrEnum", "ExceptionGroup", "anext", "aiter", "UTC"}
     for path in files:
         source = path.read_text(encoding="utf-8")
         try:  # feature_version rejects match, except*, type and [T] syntax that 3.9 lacks
@@ -88,16 +88,21 @@ def _fallback_violations(files):
         for filename, line in _fstring_problems(source, str(path.relative_to(ROOT))):
             problems.append("{}:{} f-string expression 3.9 cannot parse".format(filename, line))
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and any(alias.name in forbidden_calls for alias in node.names):
+            if isinstance(node, ast.Attribute) and node.attr == "UTC":
+                problems.append("{}:{} Python 3.11+ datetime.UTC".format(path.relative_to(ROOT), node.lineno))
+            if isinstance(node, ast.ImportFrom) and any(alias.name in forbidden_calls | forbidden_names
+                                                        for alias in node.names):
                 problems.append("{}:{} Python 3.10+ import".format(path.relative_to(ROOT), node.lineno))
             if isinstance(node, ast.Call):
                 name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
                 if name == "zip" and any(keyword.arg == "strict" for keyword in node.keywords):
                     problems.append("{}:{} zip(strict=)".format(path.relative_to(ROOT), node.lineno))
-                if name == "glob" and any(keyword.arg == "root_dir" for keyword in node.keywords):
+                if name in ("glob", "iglob") and any(keyword.arg == "root_dir" for keyword in node.keywords):
                     problems.append("{}:{} glob(root_dir=)".format(path.relative_to(ROOT), node.lineno))
                 if name == "rmtree" and any(keyword.arg == "dir_fd" for keyword in node.keywords):
                     problems.append("{}:{} rmtree(dir_fd=)".format(path.relative_to(ROOT), node.lineno))
+                if name == "TemporaryDirectory" and any(k.arg == "ignore_cleanup_errors" for k in node.keywords):
+                    problems.append("{}:{} TemporaryDirectory(ignore_cleanup_errors=)".format(path.relative_to(ROOT), node.lineno))
                 if name in forbidden_calls:
                     problems.append("{}:{} Python 3.10+ API {}".format(path.relative_to(ROOT), node.lineno, name))
                 if name == "fromisoformat" and node.args and isinstance(node.args[0], ast.Constant):
@@ -124,7 +129,7 @@ def _fallback_violations(files):
             if isinstance(node, ast.Attribute) and node.attr in ("chdir",):
                 if isinstance(node.value, ast.Name) and node.value.id == "contextlib":
                     problems.append("{}:{} contextlib.chdir".format(path.relative_to(ROOT), node.lineno))
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dataclass":
+            if isinstance(node, ast.Call) and (getattr(node.func, "id", "") or getattr(node.func, "attr", "")) == "dataclass":
                 if any(keyword.arg in ("slots", "kw_only") for keyword in node.keywords):
                     problems.append("{}:{} dataclass 3.10+ option".format(path.relative_to(ROOT), node.lineno))
         if re.search(r"(?m)^\s*(?:import|from)\s+tomllib\b", source):
@@ -182,6 +187,21 @@ x)} {x[0] + "b"}"""
 '''
         if sys.version_info >= (3, 12):
             self.assertEqual([line for _, line in _fstring_problems(bad, "bad.py")], [2, 3, 5, 6, 8])
+
+    def test_find_projects_skips_unreadable_folders_and_keeps_hidden_ones(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import tw
+        with tempfile.TemporaryDirectory(prefix="tw-find-") as temp:
+            root = Path(temp)
+            for name in ("app", ".cfg/hid", "locked/inner"):
+                (root / name / ".teamwork").mkdir(parents=True)
+                (root / name / ".teamwork" / "state.json").write_text("{}")
+            os.chmod(str(root / "locked"), 0)
+            try:
+                found = [str(path.relative_to(root.resolve())) for path in tw.find_projects(root)]
+            finally:
+                os.chmod(str(root / "locked"), 0o755)
+        self.assertEqual(found, [".cfg/hid", "app"])
 
     def test_all_tracked_python_files_compile_and_tw_help_runs(self):
         files = sorted(path for path in ROOT.rglob("*.py") if ".git" not in path.parts)

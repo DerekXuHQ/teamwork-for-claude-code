@@ -14487,15 +14487,15 @@ def cmd_rebuild(a):
 def find_projects(root, deadline=None):
     root = Path(root).expanduser().resolve()
     hits, level = set(), [root]
-    for depth in range(3):  # root, root/*, root/*/* (no hidden folders), as the old glob did
+    for depth in range(3):  # root, root/*, root/*/* (hidden folders too), as the old Path.glob did
         below = []
         for folder in level:
             if deadline is not None and time.monotonic() >= deadline: return sorted(hits)
-            if (folder / ".teamwork" / "state.json").exists(): hits.add(folder)
-            if depth == 2: continue
             try:  # one folder vanishing or unreadable skips only that folder (3.9's Path.glob raised instead)
+                if (folder / ".teamwork" / "state.json").exists(): hits.add(folder)
+                if depth == 2: continue
                 with os.scandir(folder) as entries:
-                    below += [Path(e.path) for e in entries if not e.name.startswith(".") and e.is_dir()]
+                    below += [Path(e.path) for e in entries if e.name != ".teamwork" and e.is_dir()]
             except OSError: pass
         level = below
     return sorted(hits)

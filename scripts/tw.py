@@ -8894,6 +8894,9 @@ def _row_role(row):
     text = _row_text(row).strip()
     if not text or _REMINDER_RE.sub("", text).strip() == "": return "other"
     if text.startswith(("<task-notification>", "[Request interrupted by user")): return "other"
+    # Platform text the user never typed: the desktop app's side-session events and the brief a started session
+    # receives (start_session's Background/Task). Checked on the text too, for records without turnOrigin.
+    if text.startswith(_HOST_SYNTHETIC_PREFIXES): return "other"
     origin = row.get("origin") or msg.get("origin")
     if isinstance(origin, dict):  # the platform's own label wins; text markers are for rows without one
         kind = origin.get("kind")
@@ -8902,10 +8905,17 @@ def _row_role(row):
         if kind == "task-notification":
             return "peer" if text.startswith("[tw:") or "<cross-session-message" in text else "other"
         return "other"
+    turn = row.get("turnOrigin")  # the desktop app labels every turn: human, peer, task_notification, host_synthetic
+    if isinstance(turn, str) and turn != "human":
+        if turn == "peer" or "<cross-session-message" in text or text.startswith("[tw:"): return "peer"
+        return "other"
     if any(x in text for x in ("<cross-session-message", "<agent-message")) or text.startswith(("[tw:", "[screen SC")):
         return "peer"
     if row.get("isMeta"): return "other"
     return "user"
+
+
+_HOST_SYNTHETIC_PREFIXES = ("<side-sessions-event", "Background (from the session that started this one)")
 
 
 _PEER_WRAP_RE = re.compile(r"(?is)<cross-session-message\b([^>]*)>\s*(.*?)\s*</cross-session-message>")
@@ -12980,8 +12990,9 @@ def _pack_session(d, st, hid, rec, a):
     sanitized=[]
     for row_index,row in enumerate(rows):
         if row_index in answer_rows or _succ_answer_path(st,json.dumps(row,ensure_ascii=False)):
-            sanitized.append({"type":row.get("type"),"timestamp":row.get("timestamp"),
-                              "message":{"content":"[redacted answer key path]"}})
+            redacted_row={"type":row.get("type"),"timestamp":row.get("timestamp"),"message":{"content":"[redacted answer key path]"}}
+            if _row_role(row)!="user": redacted_row["isMeta"]=True  # a tool call or result stays out of the user's words
+            sanitized.append(redacted_row)
         else:
             sanitized.append({k:v for k,v in row.items() if k != "_handover_source"})
     rows=sanitized

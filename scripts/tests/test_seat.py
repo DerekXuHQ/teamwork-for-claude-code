@@ -2291,7 +2291,7 @@ class DesktopSessions(TwCase):
         self.assertIn("Zero tool calls: unverified", out.stdout)
         self.assertFalse(self.state()["handovers"]["HO1"]["quiz"]["passed"])
 
-    def _old_desktop_lead_pack(self):
+    def _old_desktop_lead_pack(self, extra_rows=()):
         """An old seat holder on the desktop app whose CLI id ends in a+8 hex (…-1cca4376a628) and who ran quiz/grade."""
         old = "local_00000000-0000-4000-8000-0000000000e1"; cli = "00000000-0000-4000-8000-1cca4376a628"
         (self.desk / f"{old}.json").write_text(json.dumps({"recordKind": "ccd", "sessionId": old, "cliSessionId": cli,
@@ -2306,6 +2306,7 @@ class DesktopSessions(TwCase):
                 {"type": "assistant", "sessionId": cli, "timestamp": stamp, "message": {"role": "assistant", "content": [
                     {"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": "tw.py succ grade HO1 --answers /tmp/HO1-quiz-r2.txt"}}]}},
                 {"type": "user", "sessionId": cli, "timestamp": stamp, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "b1", "content": "ok"}]}}]
+        rows += [{**r, "sessionId": cli, "timestamp": stamp} for r in extra_rows]
         transcript = self.project / f"{cli}.jsonl"
         transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         self.env["TW_DESKTOP_SESSIONS_DIR"] = str(self.desk.parent.parent)
@@ -2328,6 +2329,35 @@ class DesktopSessions(TwCase):
         self.tw("succ", "pack", "HO1", "--transcript", str(empty), "--config-dir", str(self.config), ok=False)
         self.assertEqual(sorted(p.name for p in pack.iterdir()), before)
         self.assertIn("keep every lesson offline-first", (pack / "words.md").read_text(encoding="utf-8"))
+
+    def test_words_star_only_what_the_user_typed_not_platform_wrappers(self):
+        """Real desktop shapes: the user's turn is turnOrigin=human with origin.kind=human; the platform's
+        side-sessions-event and a started session's Background brief are turnOrigin=host_synthetic, no origin."""
+        def row(text, **labels):
+            return {"type": "user", "promptSource": "sdk", "userType": "external", **labels, "message": {"role": "user", "content": text}}
+        machine = [
+            row("<side-sessions-event>None of the sessions you started is working now. Never start what the user did not ask for.</side-sessions-event>",
+                turnOrigin="host_synthetic", rowSource="local"),
+            row("Background (from the session that started this one):\nthe app must always ship offline\n\nTask:\nnever push", turnOrigin="host_synthetic", rowSource="local"),
+            row("[tw:FX] FOLLOWUP lead -> api -\nalways reply in Chinese", turnOrigin="peer"),
+            # older records without turnOrigin: the wrapper text alone gives them away
+            row("<side-sessions-event>Do not start sessions nobody asked for.</side-sessions-event>"),
+            row("Background (from the session that started this one):\nyou must read SKILL.md\n\nTask:\nfix it"),
+            row("<task-notification><task-id>b1</task-id><summary>never mind</summary></task-notification>", turnOrigin="task_notification"),
+        ]
+        human = row("never merge without my OK", turnOrigin="human", origin={"kind": "human"})
+        transcript = self._old_desktop_lead_pack([*machine, human])
+        out = self.tw("succ", "pack", "HO1", "--transcript", str(transcript), "--config-dir", str(self.config)).stdout
+        words = (Path(out.split(" · ")[0]).parent / "words.md").read_text(encoding="utf-8")
+        stars = [l for l in words.splitlines() if l.startswith("★ ")]
+        self.assertEqual(len(stars), 1, words)
+        self.assertIn("never merge without my OK", stars[0])
+        for text in ("side-sessions-event", "Background (from", "always ship offline", "must read SKILL", "never mind"):
+            self.assertNotIn(text, words)
+        self.assertNotIn("★ [L#", words)  # a lead's peer message is kept as [L#n], never as a user rule
+        self.assertIn("keep every lesson offline-first", words)
+        self.assertNotIn("[redacted answer key path]", words)  # a redacted tool row is not something the user said
+        self.assertEqual(re.findall(r"(?m)^(?:★ )?\[#\d+\] (.*)$", words), ["keep every lesson offline-first", "never merge without my OK"])
 
 
 if __name__ == "__main__":

@@ -8894,21 +8894,24 @@ def _row_role(row):
     text = _row_text(row).strip()
     if not text or _REMINDER_RE.sub("", text).strip() == "": return "other"
     if text.startswith(("<task-notification>", "[Request interrupted by user")): return "other"
-    # Platform text the user never typed: the desktop app's side-session events and the brief a started session
-    # receives (start_session's Background/Task). Checked on the text too, for records without turnOrigin.
-    if text.startswith(_HOST_SYNTHETIC_PREFIXES): return "other"
     origin = row.get("origin") or msg.get("origin")
-    if isinstance(origin, dict):  # the platform's own label wins; text markers are for rows without one
-        kind = origin.get("kind")
+    kind = origin.get("kind") if isinstance(origin, dict) else None
+    turn = row.get("turnOrigin")
+    if isinstance(kind, str):  # explicit origin labels outrank legacy text prefixes
         if kind == "human":
             return "peer" if any(x in text for x in ("<cross-session-message", "<agent-message")) else "user"
         if kind == "task-notification":
             return "peer" if text.startswith("[tw:") or "<cross-session-message" in text else "other"
+        if kind == "peer":
+            return "peer"
         return "other"
-    turn = row.get("turnOrigin")  # the desktop app labels every turn: human, peer, task_notification, host_synthetic
-    if isinstance(turn, str) and turn != "human":
-        if turn == "peer" or "<cross-session-message" in text or text.startswith("[tw:"): return "peer"
+    if isinstance(turn, str):  # preserve turnOrigin's existing peer-wrapper interpretation
+        if turn == "human":
+            return "peer" if any(x in text for x in ("<cross-session-message", "<agent-message")) else "user"
+        if turn == "peer" or any(x in text for x in ("<cross-session-message", "<agent-message")) or text.startswith("[tw:"): return "peer"
         return "other"
+    # Older records lack origin labels; identify known host-generated text by prefix.
+    if text.startswith(_HOST_SYNTHETIC_PREFIXES): return "other"
     if any(x in text for x in ("<cross-session-message", "<agent-message")) or text.startswith(("[tw:", "[screen SC")):
         return "peer"
     if row.get("isMeta"): return "other"
@@ -12844,8 +12847,14 @@ def _succ_zero_tool_window(rows, question, answer_lines):
     def _succ_answer_send(block, tokens):
         if block.get("name") not in SEND_TOOLS or not tokens: return False
         inp=block.get("input") or {}
-        return any(all(token in str(inp.get(field, "")) for token in tokens) for field in ("message","content","text"))
-    qidx=next((i for i in range(len(rows)-1,-1,-1) if question and question in text(rows[i])),None)
+        values=[str(inp.get(field, "")) for field in ("message","content","text")]
+        return any(all(token in value for token in tokens) or
+                   ("[tw:" in value and any(token in value for token in tokens)) for value in values)
+    qidx=next((i for i,row in enumerate(rows)
+               if question and row.get("type") in (None,"user")
+               and (row.get("type")=="user" or (row.get("message") or {}).get("role") in (None,"user"))
+               and _row_role(row)!="tool_result"
+               and question in text(row)),None)
     if qidx is None: return False
     seen=set(); aidx=None
     for i in range(qidx+1,len(rows)):
@@ -12856,6 +12865,8 @@ def _succ_zero_tool_window(rows, question, answer_lines):
     if aidx is None: return False
     for row in rows[qidx+1:aidx+1]:
         content=_row_blocks(row)
+        if content is None and row.get("type") is None and not (row.get("message") or {}).get("role"):
+            content=[]
         if content is None: return False
         if any(isinstance(block,dict) and block.get("type")=="tool_use" and
                 not _succ_answer_send(block, answer_tokens) for block in content): return False
@@ -13065,7 +13076,16 @@ def _pack_session(d, st, hid, rec, a):
     if not commands: gaps.append(lab(st,"succ_no_commands"))
     if not urls: gaps.append(lab(st,"succ_no_urls"))
     old_words=next((base/name for name in ("words.md",) if (base/name).is_file()),None)
-    if old_files and users==0 and old_words and re.search(r"(?m)^(?:★ )?\[#\d+\] .+",old_words.read_text(encoding="utf-8")):
+    old_user_words=False
+    if old_words and users==0:
+        for line in old_words.read_text(encoding="utf-8").splitlines():
+            match=re.match(r"^(?:★ )?\[#\d+\] (.*)$",line)
+            if not match: continue
+            prior=match.group(1)
+            if "[redacted answer key path]" in prior: continue
+            if _row_role({"type":"user","message":{"role":"user","content":prior}})=="user":
+                old_user_words=True; break
+    if old_files and users==0 and old_user_words:
         sys.exit("pack transcript contains zero user-authored statements; existing pack preserved")
     if not words and not peer_words:
         if rows:

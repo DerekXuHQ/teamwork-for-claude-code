@@ -358,6 +358,39 @@ class SeatSwap(TwCase):
         self.assertEqual(len(packed_rows), 1)
         self.assertEqual(packed_rows[0]["message"]["content"], "owned before freeze")
 
+    def test_repack_zero_users_replaces_pack_with_only_legacy_synthetic_quote(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("tw_repack_test",TW); tw=importlib.util.module_from_spec(spec); spec.loader.exec_module(tw)
+        self.tw("succ","start","api","--reason","replace")
+        st=self.state(); rec=st["handovers"]["HO1"]
+        base=self.dir/".teamwork/private/handover/HO1-api"; base.mkdir(parents=True)
+        (base/"words.md").write_text("★ [#1] Background (from the session that started this one): old brief\n[#2] [redacted answer key path]\n",encoding="utf-8")
+        transcript=self.dir/"pack.jsonl"; transcript.write_text("{}\n",encoding="utf-8")
+        args=type("PackArgs",(),{"transcript":[str(transcript)],"config_dir":[]})()
+        rows=[{"type":"user","message":{"role":"user","content":"Background (from the session that started this one): new brief"}}]
+        with mock.patch.object(tw,"_succ_transcript_rows",return_value=rows):
+            pack,_,_=tw._pack_session(self.dir/".teamwork",st,"HO1",rec,args)
+        self.assertIn("zero eligible user",(pack/"MANIFEST.json").read_text(encoding="utf-8"))
+
+    def test_repack_zero_users_still_preserves_pack_with_legacy_human_quote(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("tw_repack_test",TW); tw=importlib.util.module_from_spec(spec); spec.loader.exec_module(tw)
+        self.tw("succ","start","api","--reason","replace")
+        st=self.state(); rec=st["handovers"]["HO1"]
+        base=self.dir/".teamwork/private/handover/HO1-api"; base.mkdir(parents=True)
+        (base/"words.md").write_text("[#1] A real user statement from before this repack.\n",encoding="utf-8")
+        transcript=self.dir/"pack.jsonl"; transcript.write_text("{}\n",encoding="utf-8")
+        args=type("PackArgs",(),{"transcript":[str(transcript)],"config_dir":[]})()
+        with mock.patch.object(tw,"_succ_transcript_rows",return_value=[]):
+            with self.assertRaises(SystemExit): tw._pack_session(self.dir/".teamwork",st,"HO1",rec,args)
+
+    def test_row_role_prefers_origin_fields_over_legacy_prefixes(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("tw_repack_test",TW); tw=importlib.util.module_from_spec(spec); spec.loader.exec_module(tw)
+        self.assertEqual(tw._row_role({"type":"user","origin":{"kind":"human"},"message":{"role":"user","content":"Background (from the session that started this one): user text"}}),"user")
+        self.assertEqual(tw._row_role({"type":"user","message":{"role":"user","content":"Background (from the session that started this one): old brief"}}),"other")
+        self.assertEqual(tw._row_role({"type":"user","origin":{"kind":"host_synthetic"},"message":{"role":"user","content":"A new host generated brief"}}),"other")
+
     def test_quiz_uses_three_semantic_scenarios_and_reports_zero_tool_gate(self):
         st=self.state(); st["lead"]["session_id"]="session_lead"
         (self.dir/".teamwork"/"state.json").write_text(json.dumps(st),encoding="utf-8")
@@ -2273,6 +2306,20 @@ class DesktopSessions(TwCase):
         self._with_tool_between()
         rows = tw._succ_transcript_rows(self.transcript, self.DESKTOP, [str(self.config)])
         self.assertFalse(tw._succ_zero_tool_window(rows, self.QUESTION, self.ANSWERS))
+
+    def test_zero_tool_question_location_ignores_candidate_repetition_and_answer_quote(self):
+        rows=[{"type":"user","message":{"role":"user","content":self.QUESTION}},
+              {"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"peek","name":"Read","input":{"file_path":"/x"}}]}},
+              {"type":"assistant","message":{"role":"assistant","content":self.QUESTION+"\n"+"\n".join(self.ANSWERS)}}]
+        self.assertFalse(self.mod._succ_zero_tool_window(rows,self.QUESTION,self.ANSWERS))
+        clean=[rows[0],{"type":"assistant","message":{"role":"assistant","content":"Answer quotes: "+self.QUESTION+"\n"+"\n".join(self.ANSWERS)}}]
+        self.assertTrue(self.mod._succ_zero_tool_window(clean,self.QUESTION,self.ANSWERS))
+
+    def test_zero_tool_peer_reply_cannot_hide_prior_sendmessage_request(self):
+        rows=[{"type":"user","message":{"role":"user","content":self.QUESTION}},
+              {"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"ask","name":"SendMessage","input":{"message":"Need help answering"}}]}},
+              {"type":"user","message":{"role":"user","content":"quoted question: "+self.QUESTION+"\n"+"\n".join(self.ANSWERS)}}]
+        self.assertFalse(self.mod._succ_zero_tool_window(rows,self.QUESTION,self.ANSWERS))
 
     def test_sendmessage_without_answer_is_a_tool_call_and_blocks_grade(self):
         answer = self._quiz()
